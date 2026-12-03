@@ -55,19 +55,24 @@ def accesso(r):
 
 
 def tang(r):
-    """Facoltativo: http://IP:porta del servizio di sblocco nella rete interna."""
+    """Apertura dei dati all'avvio: TPM di questo server, servizio Tang nella rete interna o a mano."""
+    apertura = r.get("apertura", "tang" if r.get("tang", "").strip() else "mano")
+    if apertura not in ("tpm", "tang", "mano"):
+        return "Apertura dei dati: scegli TPM, servizio Tang oppure a mano."
+    if apertura != "tang":
+        return ""
     t = r.get("tang", "").strip()
     if not t:
-        return ""
+        return "Servizio Tang: scrivi http://IP:porta, per esempio http://192.168.1.28:7500, oppure scegli un altro modo."
     m = re.fullmatch(r"http://([0-9.]+):([0-9]{1,5})", t)
     if not m or _ip(m[1]) is None or not 1 <= int(m[2]) <= 65535:
-        return "Sblocco dalla rete: scrivi http://IP:porta, per esempio http://192.168.1.28:7500, oppure lascia vuoto."
+        return "Servizio Tang: scrivi http://IP:porta, per esempio http://192.168.1.28:7500."
     try:
         rete = ipaddress.IPv4Interface(r["ip"]).network
     except ValueError:
         return ""
     if ipaddress.IPv4Address(m[1]) not in rete:
-        return "Sblocco dalla rete: il servizio deve stare nella stessa rete del server, che all'avvio non ha ancora il gateway."
+        return "Servizio Tang: deve stare nella stessa rete del server, che all'avvio non ha ancora il gateway."
     return ""
 
 

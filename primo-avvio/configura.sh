@@ -28,8 +28,9 @@ fi
 
 SBLOCCO="codice dei dati (eduwisp-dati) a ogni avvio"
 case "$(leggi sblocco)" in
-  rete) SBLOCCO="dalla rete ($(leggi tang)); se non risponde: eduwisp-dati" ;;
-  "non riuscito") SBLOCCO="dalla rete NON attivo ($(leggi tang) non rispondeva): eduwisp-dati a ogni avvio" ;;
+  tpm) SBLOCCO="con il TPM di questo server; se non riesce: eduwisp-dati" ;;
+  rete) SBLOCCO="dal servizio Tang $(leggi tang); se non risponde: eduwisp-dati" ;;
+  "non riuscito"*) SBLOCCO="automatica NON attiva: eduwisp-dati a ogni avvio (vedi eduwisp-dati collega)" ;;
 esac
 
 # Certificato autofirmato: va bene per provare dal browser, le app non lo accettano.

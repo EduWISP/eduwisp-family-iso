@@ -20,11 +20,19 @@ Requisiti: PC o VM a 64 bit, 2 CPU, 4 GB di RAM, **un solo disco** da 40 GB (min
    gpg --verify eduwisp-family-*.iso.asc eduwisp-family-*.iso
    ```
    Impronta della chiave: `4581 2A28 3534 41A7 D49E  637B E7FE 0850 F550 CB95`. La firma si mette a mano, dopo aver provato la ISO: la CI non ha la chiave.
-2. Avvia dalla ISO e rispondi: disco, rete (a mano), dominio, IP pubblico o reverse proxy, rete di amministrazione e porta SSH, amministratore.
-3. **Scrivi il codice dei dati e conservalo fuori dal server:** serve quando lo sblocco dalla rete non funziona.
+2. Avvia dalla ISO e rispondi: disco, rete (a mano), dominio, IP pubblico o reverse proxy, rete di amministrazione, porta SSH, apertura dei dati, amministratore.
+3. **Scrivi il codice dei dati e conservalo fuori dal server:** serve quando l'apertura automatica non funziona.
 4. Togli la ISO e riavvia. Il primo avvio installa tutto da solo in circa 10 minuti.
 
-**Avvio e dati:** il sistema non è cifrato e si avvia sempre da solo. I dati delle famiglie (database, chiavi, certificato, log) stanno in una partizione cifrata, aperta all'avvio dallo **sblocco dalla rete** ([Tang](https://github.com/latchset/tang), per esempio sul CT di [`ansible-eduwisp-proxy`](https://github.com/EduWISP/ansible-eduwisp-proxy) con `eduwisp_rp_tang_port`). Se il servizio non risponde, i dati restano chiusi finché non scrivi `eduwisp-dati` con il codice, anche via SSH. Chi amministra l'host mentre la VM è accesa può comunque arrivare ai dati.
+**Avvio e dati:** il sistema non è cifrato e si avvia sempre da solo. I dati delle famiglie (database, chiavi, certificato, log) stanno in una partizione cifrata (LUKS2). All'avvio si aprono in uno di questi modi, scelto nell'installatore:
+
+| Modo | Come | Limiti |
+|---|---|---|
+| **TPM** (predefinito se c'è un TPM 2.0) | La chiave è legata al TPM di questo server; con UEFI anche allo stato di Secure Boot (PCR 7) | Protegge il disco portato via o copiato da solo, non il server intero. In una VM lo stato del TPM sta sull'host (su Proxmox: *TPM State* v2.0) |
+| **Tang** | Un servizio [Tang](https://github.com/latchset/tang) su un'altra macchina della rete interna, mai su una esposta a Internet | Serve un'altra macchina accesa |
+| **A mano** | `eduwisp-dati` con il codice, anche via SSH | Un intervento a ogni avvio |
+
+Se l'apertura automatica non riesce, i servizi di EduWISP non partono e i dati restano chiusi finché non scrivi `eduwisp-dati` con il codice. Si cambia modo con `eduwisp-dati collega tpm`, `eduwisp-dati collega http://IP:porta` o `eduwisp-dati scollega`. Chi amministra l'host mentre la VM è accesa può comunque arrivare ai dati.
 
 Il certificato iniziale è autofirmato: il browser avvisa e **le app non si collegano** finché non ne metti uno valido in `/etc/ssl/eduwisp/` (`sito.pem` e `sito.key`).
 
@@ -56,7 +64,7 @@ I pacchetti arrivano da Debian e apt ne verifica le firme. `RUOLO` fissa il comm
 |---|---|
 | `installatore-eduwisp/interfaccia.py` | Schermate (GTK 3) |
 | `installatore-eduwisp/risposte.py` | Controllo delle risposte, con test |
-| `installatore-eduwisp/motore.py` | Partizioni, dati cifrati (LUKS2) con sblocco dalla rete, copia del sistema, avvio. Si rifiuta di partire fuori dalla ISO |
+| `installatore-eduwisp/motore.py` | Partizioni, dati cifrati (LUKS2) con apertura dal TPM o da Tang, copia del sistema, avvio. Si rifiuta di partire fuori dalla ISO |
 | `primo-avvio/` | Applica il ruolo, distrugge le risposte e prepara il primo accesso (`eduwisp-start-config`) |
 
 ## Licenza / License

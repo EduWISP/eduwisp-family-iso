@@ -2,8 +2,10 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Apre la partizione dei dati cifrata e avvia EduWISP.
 #   eduwisp-dati          chiede il codice (console o SSH)
-#   eduwisp-dati avvio    all'avvio: prova lo sblocco dalla rete per qualche minuto, poi lascia chiuso
-#   eduwisp-dati collega http://IP:porta   collega (o ricollega) lo sblocco dalla rete al servizio Tang
+#   eduwisp-dati avvio    all'avvio: prova l'apertura automatica (TPM o Tang), poi lascia chiuso
+#   eduwisp-dati collega tpm                 collega (o ricollega) l'apertura al TPM di questo server
+#   eduwisp-dati collega http://IP:porta     collega (o ricollega) l'apertura al servizio Tang
+#   eduwisp-dati scollega                    toglie l'apertura automatica: da qui in poi solo con il codice
 set -euo pipefail
 # shellcheck source=/dev/null
 . /etc/eduwisp-dati.conf
@@ -13,12 +15,31 @@ mkdir -p /etc/issue.d
 
 stato() { printf '%s\n\n' "$1" > "$STATO"; }
 
+scollega() {
+  for s in $(clevis luks list -d "$DISCO" 2>/dev/null | awk -F: '{print $1}'); do clevis luks unbind -f -d "$DISCO" -s "$s"; done
+}
+
+if [ "${1:-}" = scollega ]; then
+  scollega
+  echo "Apertura automatica tolta: a ogni avvio servirà il codice (eduwisp-dati)."
+  exit 0
+fi
+
 if [ "${1:-}" = collega ]; then
-  [[ "${2:-}" =~ ^http://[0-9.]+:[0-9]+$ ]] || { echo "Uso: eduwisp-dati collega http://IP:porta" >&2; exit 2; }
-  curl -fsS -m 10 -o /dev/null "$2/adv" || { echo "Il servizio $2 non risponde." >&2; exit 1; }
-  for s in $(clevis luks list -d "$DISCO" 2>/dev/null | awk -F: '/tang/ {print $1}'); do clevis luks unbind -f -d "$DISCO" -s "$s"; done
+  if [ "${2:-}" = tpm ]; then
+    [ "$(cat /sys/class/tpm/tpm0/tpm_version_major 2>/dev/null)" = 2 ] || { echo "TPM 2.0 non trovato (su Proxmox: TPM State v2.0 nella VM)." >&2; exit 1; }
+    # Con UEFI la chiave si apre solo se Secure Boot e le sue chiavi non cambiano (PCR 7).
+    PIN=tpm2 CONF='{}'
+    [ -d /sys/firmware/efi ] && CONF='{"pcr_bank":"sha256","pcr_ids":"7"}'
+  elif [[ "${2:-}" =~ ^http://[0-9.]+:[0-9]+$ ]]; then
+    curl -fsS -m 10 -o /dev/null "$2/adv" || { echo "Il servizio $2 non risponde." >&2; exit 1; }
+    PIN=tang CONF="{\"url\":\"$2\"}"
+  else
+    echo "Uso: eduwisp-dati collega tpm  oppure  eduwisp-dati collega http://IP:porta" >&2; exit 2
+  fi
+  scollega
   echo "Codice dei dati:"
-  clevis luks bind -y -d "$DISCO" tang "{\"url\":\"$2\"}"
+  clevis luks bind -y -d "$DISCO" "$PIN" "$CONF"
   clevis luks list -d "$DISCO"
   echo "Collegato: al prossimo avvio i dati si apriranno da soli."
   exit 0
@@ -26,9 +47,13 @@ fi
 
 if [ ! -e /dev/mapper/eduwisp_dati ]; then
   if [ "${1:-}" = avvio ]; then
-    stato "EduWISP: apertura dei dati in corso (sblocco dalla rete)..."
-    if clevis luks list -d "$DISCO" 2>/dev/null | grep -q tang; then
-      for _ in $(seq 1 40); do
+    stato "EduWISP: apertura dei dati in corso..."
+    LEGAMI=$(clevis luks list -d "$DISCO" 2>/dev/null || true)
+    # Il TPM risponde subito; un servizio Tang può essere ancora spento: lo si aspetta 10 minuti.
+    VOLTE=0
+    if grep -q tang <<<"$LEGAMI"; then VOLTE=40; elif grep -q tpm2 <<<"$LEGAMI"; then VOLTE=3; fi
+    if [ "$VOLTE" -gt 0 ]; then
+      for _ in $(seq 1 "$VOLTE"); do
         # Si ferma anche se nel frattempo qualcuno li ha aperti a mano.
         [ -e /dev/mapper/eduwisp_dati ] && break
         clevis luks unlock -d "$DISCO" -n eduwisp_dati 2>/dev/null && break

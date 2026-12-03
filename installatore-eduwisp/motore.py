@@ -4,7 +4,7 @@
 """Motore dell'installatore: prepara il disco e copia il sistema.
 
 Sistema in chiaro, che si avvia sempre da solo; dati in una partizione cifrata, aperta all'avvio
-dallo sblocco dalla rete (Tang) oppure con il codice (eduwisp-dati). Le risposte arrivano in JSON
+dal TPM, dal servizio Tang oppure con il codice (eduwisp-dati). Le risposte arrivano in JSON
 su stdin; su stdout esce una riga JSON per passo. Fuori dall'immagine EduWISP si rifiuta di partire.
 """
 
@@ -157,9 +157,26 @@ def configura(r, p):
     scrivi("/etc/initramfs-tools/conf.d/resume", "RESUME=none\n")
 
 
-def sblocco_dalla_rete(r, p, codice):
-    """Lega la partizione dei dati al servizio Tang. Se non riesce, si continua: resta il codice."""
-    if not r["tang"]:
+def politica_tpm():
+    """Con UEFI la chiave si apre solo se Secure Boot e le sue chiavi non cambiano (PCR 7)."""
+    return json.dumps({"pcr_bank": "sha256", "pcr_ids": "7"} if os.path.isdir("/sys/firmware/efi") else {})
+
+
+def motivo():
+    with open(REGISTRO) as f:
+        ultime = [x.strip() for x in f.read().splitlines()[-4:] if x.strip()]
+    return "non riuscito: " + " / ".join(ultime)[-300:]
+
+
+def sblocco(r, p, codice):
+    """Lega la partizione dei dati al TPM o al servizio Tang. Se non riesce, si continua: resta il codice."""
+    if r["apertura"] == "tpm":
+        try:
+            esegui("clevis", "luks", "bind", "-y", "-k", "-", "-d", p["dati"], "tpm2", politica_tpm(), ingresso=codice)
+            return "tpm"
+        except subprocess.CalledProcessError:
+            return motivo()
+    if r["apertura"] != "tang":
         return "codice"
     i = ipaddress.IPv4Interface(r["ip"])
     subprocess.run(["ip", "addr", "add", str(i), "dev", r["scheda"]], capture_output=True)
@@ -173,9 +190,7 @@ def sblocco_dalla_rete(r, p, codice):
         esegui("clevis", "luks", "bind", "-y", "-k", "-", "-d", p["dati"], "tang", json.dumps({"url": r["tang"]}), ingresso=codice)
         return "rete"
     except subprocess.CalledProcessError:
-        with open(REGISTRO) as f:
-            ultime = [x.strip() for x in f.read().splitlines()[-4:] if x.strip()]
-        return "non riuscito: " + " / ".join(ultime)[-300:]
+        return motivo()
     finally:
         subprocess.run(["ip", "addr", "del", str(i), "dev", r["scheda"]], capture_output=True)
 
@@ -211,11 +226,11 @@ def servizi(r, codice, sblocco):
     dentro("systemctl", "enable", "eduwisp-dati.service", "eduwisp-primo-avvio.service")
     base = "/var/lib/eduwisp-installa/risposte"
     os.makedirs(T + base, mode=0o700, exist_ok=True)
-    for k in ("sito", "esposizione", "proxy", "amministrazione", "porta", "tang", "email", "utente", "password"):
+    for k in ("sito", "esposizione", "proxy", "amministrazione", "porta", "apertura", "tang", "email", "utente", "password"):
         scrivi(f"{base}/{k}", r[k], 0o600)
     scrivi(f"{base}/sblocco", sblocco, 0o600)
     scrivi("/var/lib/eduwisp-installa/EDUWISP-CODICI.txt", "EduWISP - codici di questo server\n\n"
-           f"Dati cifrati (servono se lo sblocco dalla rete non funziona): {codice}\n\n"
+           f"Dati cifrati (serve se l'apertura automatica non funziona): {codice}\n\n"
            "Copia questo codice FUORI dal server, poi puoi cancellare il file:\n  shred -u /root/EDUWISP-CODICI.txt\n", 0o600)
     os.symlink("/var/lib/eduwisp-installa/EDUWISP-CODICI.txt", T + "/root/EDUWISP-CODICI.txt")
 
@@ -240,6 +255,7 @@ def installa():
     os.umask(0o022)
     r = json.load(sys.stdin)
     r.setdefault("tang", "")
+    r.setdefault("apertura", "tang" if r["tang"] else "mano")
     for controllo in (controlli.disco, controlli.rete, controlli.sito, controlli.accesso, controlli.tang, controlli.amministratore):
         errore = controllo(r)
         if errore:
@@ -254,20 +270,20 @@ def installa():
         monta_dati()
         di(65, "Rete e nome del server")
         configura(r, p)
-        di(70, "Sblocco dalla rete")
-        sblocco = sblocco_dalla_rete(r, p, codice)
+        di(70, "Apertura automatica dei dati")
+        apertura = sblocco(r, p, codice)
         di(75, "Avvio del sistema")
         avvio_del_sistema(r["disco"])
         dentro("chpasswd", ingresso=f"root:{r['root']}\n")
         di(92, "Ultimi passi")
-        servizi(r, codice, sblocco)
+        servizi(r, codice, apertura)
         esegui("sync")
         chiudi_disco()
     except (subprocess.CalledProcessError, OSError, RuntimeError) as e:
         passo = " ".join(e.cmd[:3]) if isinstance(e, subprocess.CalledProcessError) else str(e)
         di(0, f"errore in: {passo}")
         return 1
-    di(100, "Installazione completata", codice=codice, sblocco=sblocco)
+    di(100, "Installazione completata", codice=codice, sblocco=apertura)
     return 0
 
 

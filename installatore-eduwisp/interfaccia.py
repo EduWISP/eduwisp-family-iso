@@ -20,6 +20,17 @@ import risposte as controlli  # noqa: E402
 
 QUI = os.path.dirname(os.path.abspath(__file__))
 MOTORE = os.environ.get("EDUWISP_MOTORE", os.path.join(QUI, "motore.py"))
+APERTURA = {"tpm": "TPM di questo server", "tang": "servizio Tang {tang}", "mano": "a mano, con il codice a ogni avvio"}
+
+
+def tpm_presente():
+    try:
+        with open("/sys/class/tpm/tpm0/tpm_version_major") as f:
+            return f.read().strip() == "2"
+    except OSError:
+        return False
+
+
 CSS = b"""
 window { background: #f8fafc; color: #0f172a; font-size: 12pt; }
 .lato { background: #0f172a; padding: 28px 24px; }
@@ -152,13 +163,30 @@ class Installatore(Gtk.Window):
     def accesso(self, b):
         self.campo(b, "amministrazione", "Rete di amministrazione", aiuto="Solo da qui si entra in SSH come root")
         self.campo(b, "porta", "Porta SSH", "22")
-        self.campo(b, "tang", "Sblocco automatico dei dati dalla rete (consigliato)",
-                   aiuto="Indirizzo del servizio Tang nella rete interna, per esempio http://192.168.1.28:7500. Con questo i dati si aprono "
-                         "da soli all'avvio quando il server è nella sua rete. Altrimenti, o se il servizio è spento, si aprono con "
-                         "il codice: eduwisp-dati, anche via SSH.")
+        b.add(etichetta("Apertura dei dati cifrati all'avvio (il sistema si avvia comunque da solo):"))
+        tpm = tpm_presente()
+        self.apertura = []
+        g = None
+        for chiave, t in (("tpm", "Con il TPM di questo server" + ("" if tpm else " (non trovato)")),
+                          ("tang", "Con un servizio Tang nella rete interna"),
+                          ("mano", "A mano, con il codice dei dati a ogni avvio")):
+            g = Gtk.RadioButton.new_with_label_from_widget(g, t)
+            g.connect("toggled", lambda *_: self.campi["tang"].set_sensitive(self.aperto() == "tang"))
+            self.apertura.append((g, chiave))
+            b.add(g)
+        self.apertura[0][0].set_sensitive(tpm)
+        self.apertura[0 if tpm else 2][0].set_active(True)
+        self.campo(b, "tang", "Indirizzo del servizio Tang", aiuto="Per esempio http://192.168.1.28:7500, su una macchina della rete interna "
+                   "che non sia esposta a Internet").set_sensitive(False)
+        b.add(etichetta("TPM: i dati si aprono da soli solo su questo server; protegge il disco portato via da solo, non il server intero. "
+                        "Su Proxmox serve «TPM State» v2.0 nella VM. Se l'apertura automatica non riesce, si usa il codice: "
+                        "eduwisp-dati, anche via SSH.", "spiega"))
         b.add(etichetta("Dopo l'installazione entra dal tuo PC con ssh root@IP e la password di root che scegli nella prossima pagina. "
                         "Uno script ti farà cambiare la password e mettere la tua chiave SSH, poi spegnerà l'accesso con password. "
                         "Hai 24 ore; dopo si riapre solo dalla console.", "avviso"))
+
+    def aperto(self):
+        return next(k for g, k in self.apertura if g.get_active())
 
     def amministratore(self, b):
         self.campo(b, "email", "Email")
@@ -186,7 +214,7 @@ class Installatore(Gtk.Window):
         b.add(self.stato)
 
     def mostra_codice(self, b):
-        b.add(etichetta("Scrivi questo codice e conservalo FUORI dal server. Apre i dati quando lo sblocco dalla rete non funziona: se lo perdi, perdi i dati.", "avviso"))
+        b.add(etichetta("Scrivi questo codice e conservalo FUORI dal server. Apre i dati quando l'apertura automatica non funziona: se lo perdi, perdi i dati.", "avviso"))
         self.etichetta_codice = Gtk.Label(selectable=False)
         self.etichetta_codice.get_style_context().add_class("codice")
         b.add(self.etichetta_codice)
@@ -216,7 +244,7 @@ class Installatore(Gtk.Window):
             e = {"interna": "solo rete interna", "pubblico": "IP pubblico", "proxy": "reverse proxy " + self.r["proxy"]}[self.r["esposizione"]]
             self.testo_riepilogo.set_text(
                 f"Disco da cancellare: {self.r['disco']}\n\nIndirizzo: {self.r['ip']}   Gateway: {self.r['gateway']}\nDNS: {self.r['dns']}\n\n"
-                f"Sito: https://{self.r['sito']}   ({e})\n\nSSH: porta {self.r['porta']}, da {self.r['amministrazione']}\nAvvio: {('sblocco dalla rete ' + self.r['tang']) if self.r['tang'] else 'codice dei dati a ogni avvio'}\n\nAmministratore: {self.r['utente']} ({self.r['email']})\n")
+                f"Sito: https://{self.r['sito']}   ({e})\n\nSSH: porta {self.r['porta']}, da {self.r['amministrazione']}\nApertura dei dati: {APERTURA[self.r['apertura']].format(**self.r)}\n\nAmministratore: {self.r['utente']} ({self.r['email']})\n")
         self.pagine.set_visible_child_name(str(passo))
         # Si può fare tutto da tastiera: il cursore parte dal primo campo della pagina.
         primo = {2: "ip", 3: "sito", 4: "amministrazione", 5: "email", 8: "verifica"}.get(passo)
@@ -227,6 +255,7 @@ class Installatore(Gtk.Window):
                        for k, e in self.campi.items()})
         self.r["disco"] = next((p for g, p in self.scelte if g.get_active()), "")
         self.r["esposizione"] = self.esposto()
+        self.r["apertura"] = self.aperto()
 
     def prosegui(self, _):
         self.leggi()
@@ -274,7 +303,8 @@ class Installatore(Gtk.Window):
         self.etichetta_codice.set_text(self.codice)
         s = ultimo.get("sblocco", "")
         if s.startswith("non riuscito"):
-            self.errore_sblocco.set_text("Sblocco dalla rete NON collegato (" + s[len("non riuscito: "):] + "). Dopo il primo accesso usa: eduwisp-dati collega " + self.r["tang"])
+            comando = "tpm" if self.r["apertura"] == "tpm" else self.r["tang"]
+            self.errore_sblocco.set_text("Apertura automatica NON collegata (" + s[len("non riuscito: "):] + "). Dopo il primo accesso usa: eduwisp-dati collega " + comando)
         for k in ("password", "password2", "root", "root2"):
             self.campi[k].set_text("")
             self.r[k] = ""

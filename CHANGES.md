@@ -9,3 +9,4 @@
 - «Mostra le password» nella pagina dell'amministratore. / *Show passwords toggle.*
 - Sblocco del disco dalla rete (Tang), facoltativo, con il codice come riserva. La porta SSH scelta vale anche per il servizio, non solo per il firewall. / *Optional network-bound disk unlock (Tang); SSH port fix.*
 - Sistema in chiaro che si avvia da solo; dati in una partizione cifrata aperta dallo sblocco dalla rete o con `eduwisp-dati`; swap cifrato con chiave casuale. / *Unencrypted system that always boots; encrypted data partition unlocked via Tang or eduwisp-dati.*
+- Apertura dei dati con il TPM 2.0 (con UEFI legata a Secure Boot, PCR 7), predefinita quando c'è un TPM; in alternativa Tang o a mano. `eduwisp-dati collega tpm` e `eduwisp-dati scollega`. / *TPM 2.0 data unlock (PCR 7 with UEFI), default when a TPM is present; Tang or manual as alternatives.*
