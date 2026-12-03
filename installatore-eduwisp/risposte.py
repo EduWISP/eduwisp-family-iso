@@ -54,6 +54,23 @@ def accesso(r):
     return ""
 
 
+def tang(r):
+    """Facoltativo: http://IP:porta del servizio di sblocco nella rete interna."""
+    t = r.get("tang", "").strip()
+    if not t:
+        return ""
+    m = re.fullmatch(r"http://([0-9.]+):([0-9]{1,5})", t)
+    if not m or _ip(m[1]) is None or not 1 <= int(m[2]) <= 65535:
+        return "Sblocco dalla rete: scrivi http://IP:porta, per esempio http://192.168.1.28:7500, oppure lascia vuoto."
+    try:
+        rete = ipaddress.IPv4Interface(r["ip"]).network
+    except ValueError:
+        return ""
+    if ipaddress.IPv4Address(m[1]) not in rete:
+        return "Sblocco dalla rete: il servizio deve stare nella stessa rete del server, che all'avvio non ha ancora il gateway."
+    return ""
+
+
 def amministratore(r):
     if not re.fullmatch(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", r["email"]):
         return "Email non valida."

@@ -4,7 +4,7 @@
 
 **ISO di installazione di EduWISP Family** · *Family server installation ISO*
 
-Immagine avviabile con un installatore grafico guidato: cifra il disco e installa il server del controllo familiare EduWISP su Debian 13.
+Immagine avviabile con un installatore grafico guidato: cifra i dati e installa il server del controllo familiare EduWISP su Debian 13.
 
 > 🧪 **Versione alpha, non per la produzione.** Solo dati di esempio, mai dati veri di minori.
 
@@ -21,8 +21,10 @@ Requisiti: PC o VM a 64 bit, 2 CPU, 4 GB di RAM, **un solo disco** da 40 GB (min
    ```
    Impronta della chiave: `4581 2A28 3534 41A7 D49E  637B E7FE 0850 F550 CB95`. La firma si mette a mano, dopo aver provato la ISO: la CI non ha la chiave.
 2. Avvia dalla ISO e rispondi: disco, rete (a mano), dominio, IP pubblico o reverse proxy, rete di amministrazione e porta SSH, amministratore.
-3. **Scrivi il codice del disco e conservalo fuori dal server:** serve a ogni avvio.
+3. **Scrivi il codice dei dati e conservalo fuori dal server:** serve quando lo sblocco dalla rete non funziona.
 4. Togli la ISO e riavvia. Il primo avvio installa tutto da solo in circa 10 minuti.
+
+**Avvio e dati:** il sistema non è cifrato e si avvia sempre da solo. I dati delle famiglie (database, chiavi, certificato, log) stanno in una partizione cifrata, aperta all'avvio dallo **sblocco dalla rete** ([Tang](https://github.com/latchset/tang), per esempio sul CT di [`ansible-eduwisp-proxy`](https://github.com/EduWISP/ansible-eduwisp-proxy) con `eduwisp_rp_tang_port`). Se il servizio non risponde, i dati restano chiusi finché non scrivi `eduwisp-dati` con il codice, anche via SSH. Chi amministra l'host mentre la VM è accesa può comunque arrivare ai dati.
 
 Il certificato iniziale è autofirmato: il browser avvisa e **le app non si collegano** finché non ne metti uno valido in `/etc/ssl/eduwisp/` (`sito.pem` e `sito.key`).
 
@@ -54,7 +56,7 @@ I pacchetti arrivano da Debian e apt ne verifica le firme. `RUOLO` fissa il comm
 |---|---|
 | `installatore-eduwisp/interfaccia.py` | Schermate (GTK 3) |
 | `installatore-eduwisp/risposte.py` | Controllo delle risposte, con test |
-| `installatore-eduwisp/motore.py` | Cifratura (LUKS2 e LVM), copia del sistema, avvio. Si rifiuta di partire fuori dalla ISO |
+| `installatore-eduwisp/motore.py` | Partizioni, dati cifrati (LUKS2) con sblocco dalla rete, copia del sistema, avvio. Si rifiuta di partire fuori dalla ISO |
 | `primo-avvio/` | Applica il ruolo, distrugge le risposte e prepara il primo accesso (`eduwisp-start-config`) |
 
 ## Licenza / License

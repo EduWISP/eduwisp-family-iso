@@ -4,7 +4,7 @@ set -euo pipefail
 BASE=/opt/eduwisp-installa
 STATO=/var/lib/eduwisp-installa
 R=$STATO/risposte
-REGISTRO=/var/log/eduwisp-installa.log
+REGISTRO=/var/lib/eduwisp-installa/registro.log
 CERT=/etc/ssl/eduwisp
 umask 077
 leggi() { cat "$R/$1" 2>/dev/null || true; }
@@ -17,6 +17,20 @@ echo "EduWISP Family, versione alpha: installazione in corso (circa 10 minuti)."
 echo "Registro: $REGISTRO"
 
 for _ in $(seq 1 30); do curl -fsS --max-time 5 -o /dev/null https://github.com && break; sleep 4; done
+
+# Porta SSH scelta nell'installatore: il ruolo apre solo quella nel firewall.
+PORTA=$(leggi porta)
+if [ -n "$PORTA" ] && [ "$PORTA" != 22 ]; then
+  echo "Port $PORTA" > /etc/ssh/sshd_config.d/05-eduwisp-porta.conf
+  chmod 0644 /etc/ssh/sshd_config.d/05-eduwisp-porta.conf
+  sshd -t && systemctl restart ssh
+fi
+
+SBLOCCO="codice dei dati (eduwisp-dati) a ogni avvio"
+case "$(leggi sblocco)" in
+  rete) SBLOCCO="dalla rete ($(leggi tang)); se non risponde: eduwisp-dati" ;;
+  "non riuscito") SBLOCCO="dalla rete NON attivo ($(leggi tang) non rispondeva): eduwisp-dati a ogni avvio" ;;
+esac
 
 # Certificato autofirmato: va bene per provare dal browser, le app non lo accettano.
 SITO=$(leggi sito)
@@ -79,15 +93,20 @@ if ANSIBLE_ROLES_PATH=$BASE ANSIBLE_NOCOLOR=1 ANSIBLE_PIPELINING=1 ansible-playb
   eduwisp-start-config riapri
   PORTA=$(sshd -T | awk '$1 == "port" {print $2; exit}')
   IMPRONTA=$(ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub | awk '{print $2}')
+  # Istruzioni del primo accesso: le toglie eduwisp-start-config quando è concluso.
+  mkdir -p /etc/issue.d
+  cat > /etc/issue.d/eduwisp-primo-accesso.issue <<F
+PRIMO ACCESSO entro 24 ore, dalla rete di amministrazione:  ssh -p $PORTA root@$IP
+Impronta del server (ED25519): $IMPRONTA
+Scaduto? Entra qui come root e scrivi: eduwisp-start-config riapri
+
+F
   cat > /etc/issue <<F
 
 EduWISP Family (alpha)   https://$SITO   IP $IP
 Solo dati di esempio. Certificato autofirmato: il browser avvisa e le app non si collegano.
-Codice del disco: /root/EDUWISP-CODICI.txt (copialo fuori dal server)
-
-PRIMO ACCESSO entro 24 ore, dalla rete di amministrazione:  ssh -p $PORTA root@$IP
-Impronta del server (ED25519): $IMPRONTA
-Scaduto? Entra qui come root e scrivi: eduwisp-start-config riapri
+Codice dei dati: /root/EDUWISP-CODICI.txt (copialo fuori dal server)
+Apertura dei dati all'avvio: $SBLOCCO
 
 F
   cat /etc/issue

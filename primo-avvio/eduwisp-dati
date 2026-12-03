@@ -1,0 +1,63 @@
+#!/bin/bash
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Apre la partizione dei dati cifrata e avvia EduWISP.
+#   eduwisp-dati          chiede il codice (console o SSH)
+#   eduwisp-dati avvio    all'avvio: prova lo sblocco dalla rete per qualche minuto, poi lascia chiuso
+#   eduwisp-dati collega http://IP:porta   collega (o ricollega) lo sblocco dalla rete al servizio Tang
+set -euo pipefail
+# shellcheck source=/dev/null
+. /etc/eduwisp-dati.conf
+STATO=/etc/issue.d/eduwisp-dati.issue
+DATI=/srv/dati
+mkdir -p /etc/issue.d
+
+stato() { printf '%s\n\n' "$1" > "$STATO"; }
+
+if [ "${1:-}" = collega ]; then
+  [[ "${2:-}" =~ ^http://[0-9.]+:[0-9]+$ ]] || { echo "Uso: eduwisp-dati collega http://IP:porta" >&2; exit 2; }
+  curl -fsS -m 10 -o /dev/null "$2/adv" || { echo "Il servizio $2 non risponde." >&2; exit 1; }
+  for s in $(clevis luks list -d "$DISCO" 2>/dev/null | awk -F: '/tang/ {print $1}'); do clevis luks unbind -f -d "$DISCO" -s "$s"; done
+  echo "Codice dei dati:"
+  clevis luks bind -y -d "$DISCO" tang "{\"url\":\"$2\"}"
+  clevis luks list -d "$DISCO"
+  echo "Collegato: al prossimo avvio i dati si apriranno da soli."
+  exit 0
+fi
+
+if [ ! -e /dev/mapper/eduwisp_dati ]; then
+  if [ "${1:-}" = avvio ]; then
+    stato "EduWISP: apertura dei dati in corso (sblocco dalla rete)..."
+    if clevis luks list -d "$DISCO" 2>/dev/null | grep -q tang; then
+      for _ in $(seq 1 40); do
+        # Si ferma anche se nel frattempo qualcuno li ha aperti a mano.
+        [ -e /dev/mapper/eduwisp_dati ] && break
+        clevis luks unlock -d "$DISCO" -n eduwisp_dati 2>/dev/null && break
+        sleep 15
+      done
+    fi
+    if [ ! -e /dev/mapper/eduwisp_dati ]; then
+      stato "EduWISP: dati CHIUSI. Entra come root e scrivi: eduwisp-dati"
+      exit 0
+    fi
+  else
+    echo "Codice dei dati (quello mostrato a fine installazione):"
+    cryptsetup open "$DISCO" eduwisp_dati
+  fi
+fi
+
+mountpoint -q "$DATI" || mount -o nodev,nosuid /dev/mapper/eduwisp_dati "$DATI"
+for c in $CARTELLE; do
+  mkdir -p "/$c"
+  mountpoint -q "/$c" || mount --bind "$DATI/$c" "/$c"
+done
+systemctl restart systemd-journald
+journalctl --flush
+for s in postgresql valkey-server suricata eduwisp eduwisp-worker eduwisp-beat nginx; do
+  if systemctl is-enabled --quiet "$s" 2>/dev/null; then systemctl start --no-block "$s"; fi
+done
+for s in audit-rules fail2ban; do
+  if systemctl is-enabled --quiet "$s" 2>/dev/null; then systemctl reset-failed "$s" 2>/dev/null || true; systemctl restart --no-block "$s"; fi
+done
+[ -e /var/lib/eduwisp-installa/fatto ] || systemctl start --no-block eduwisp-primo-avvio.service
+stato "EduWISP: dati aperti."
+echo "Dati aperti."

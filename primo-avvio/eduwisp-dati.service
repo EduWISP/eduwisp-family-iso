@@ -1,0 +1,13 @@
+[Unit]
+Description=EduWISP: apre i dati cifrati (sblocco dalla rete)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/eduwisp-dati avvio
+TimeoutStartSec=15min
+
+[Install]
+WantedBy=multi-user.target

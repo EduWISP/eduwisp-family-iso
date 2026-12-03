@@ -3,10 +3,12 @@
 # Copyright (C) 2026 Michele Salerno e i contributori di EduWISP
 """Motore dell'installatore: prepara il disco e copia il sistema.
 
-Le risposte arrivano in JSON su stdin; su stdout esce una riga JSON per ogni passo. Parte solo
-dall'immagine avviabile EduWISP: su un computer qualsiasi si rifiuta.
+Sistema in chiaro, che si avvia sempre da solo; dati in una partizione cifrata, aperta all'avvio
+dallo sblocco dalla rete (Tang) oppure con il codice (eduwisp-dati). Le risposte arrivano in JSON
+su stdin; su stdout esce una riga JSON per passo. Fuori dall'immagine EduWISP si rifiuta di partire.
 """
 
+import ipaddress
 import json
 import os
 import re
@@ -22,6 +24,13 @@ SISTEMA = "/run/live/medium/eduwisp/sistema.squashfs"
 INSTALLA = "/run/live/medium/eduwisp/installa"
 REGISTRO = "/var/log/eduwisp-installatore.log"
 ALFABETO = "abcdefghjkmnpqrstuvwxyz23456789"  # senza caratteri che si confondono
+DATI = "/srv/dati"
+# Tutto ciò che dice qualcosa sulle famiglie sta nella partizione cifrata (montato sopra il sistema).
+CARTELLE = ["var/lib/postgresql", "var/lib/valkey", "var/lib/eduwisp", "var/lib/eduwisp-installa", "etc/eduwisp", "etc/ssl/eduwisp",
+            "opt/eduwisp", "var/cache/nginx", "var/backups/eduwisp", "var/log/nginx", "var/log/postgresql", "var/log/suricata",
+            "var/log/valkey", "var/log/journal"]
+SERVIZI = ["postgresql", "postgresql@", "valkey-server", "nginx", "suricata", "eduwisp", "eduwisp-worker", "eduwisp-beat",
+           "eduwisp-backup", "eduwisp-backup-verify", "eduwisp-primo-avvio"]
 
 
 def di(percento, testo, **altro):
@@ -74,58 +83,101 @@ def scheda_di_rete():
 def prepara_disco(disco, codice):
     esegui("wipefs", "-a", disco)
     esegui("sgdisk", "-Z", disco)
-    esegui("sgdisk", "-n1:0:+1M", "-t1:ef02", "-n2:0:+512M", "-t2:ef00", "-n3:0:+1G", "-t3:8300", "-n4:0:0", "-t4:8309", disco)
+    esegui("sgdisk", "-n1:0:+1M", "-t1:ef02", "-n2:0:+512M", "-t2:ef00", "-n3:0:+14G", "-t3:8300",
+           "-n4:0:+2G", "-t4:8200", "-n5:0:0", "-t5:8309", disco)
     esegui("partprobe", disco)
     esegui("udevadm", "settle")
-    efi, avvio, cifrata = (partizione(disco, n) for n in (2, 3, 4))
-    for p in (efi, avvio, cifrata):
-        esegui("wipefs", "-a", p)
-    esegui("cryptsetup", "luksFormat", "--type", "luks2", "--batch-mode", "--key-file", "-", cifrata, ingresso=codice)
-    esegui("cryptsetup", "open", "--key-file", "-", cifrata, "eduwisp_cifrato", ingresso=codice)
-    esegui("pvcreate", "-ffy", "/dev/mapper/eduwisp_cifrato")
-    esegui("vgcreate", "eduwisp", "/dev/mapper/eduwisp_cifrato")
-    esegui("lvcreate", "-y", "-n", "swap", "-L", "2G", "eduwisp")
-    esegui("lvcreate", "-y", "-n", "root", "-l", "100%FREE", "eduwisp")
-    esegui("mkfs.vfat", "-F32", "-n", "EFI", efi)
-    esegui("mkfs.ext4", "-q", "-F", "-L", "avvio", avvio)
-    esegui("mkfs.ext4", "-q", "-F", "-L", "sistema", "/dev/eduwisp/root")
-    esegui("mkswap", "/dev/eduwisp/swap")
+    p = {k: partizione(disco, n) for k, n in (("efi", 2), ("sistema", 3), ("swap", 4), ("dati", 5))}
+    for x in p.values():
+        esegui("wipefs", "-a", x)
+    esegui("cryptsetup", "luksFormat", "--type", "luks2", "--batch-mode", "--key-file", "-", p["dati"], ingresso=codice)
+    esegui("cryptsetup", "open", "--key-file", "-", p["dati"], "eduwisp_dati", ingresso=codice)
+    esegui("mkfs.vfat", "-F32", "-n", "EFI", p["efi"])
+    esegui("mkfs.ext4", "-q", "-F", "-L", "sistema", p["sistema"])
+    esegui("mkfs.ext4", "-q", "-F", "-L", "dati", "/dev/mapper/eduwisp_dati")
     os.makedirs(T, exist_ok=True)
-    esegui("mount", "/dev/eduwisp/root", T)
-    for p, dove in ((avvio, "/boot"), (efi, "/boot/efi")):
-        os.makedirs(T + dove, exist_ok=True)
-        esegui("mount", p, T + dove)
-    return efi, avvio, cifrata
+    esegui("mount", p["sistema"], T)
+    os.makedirs(T + "/boot/efi", exist_ok=True)
+    esegui("mount", p["efi"], T + "/boot/efi")
+    return p
 
 
 def copia_sistema():
-    p = subprocess.Popen(["unsquashfs", "-f", "-percentage", "-d", T, SISTEMA], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    proc = subprocess.Popen(["unsquashfs", "-f", "-percentage", "-d", T, SISTEMA], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     fatto = -1
-    for riga in p.stdout:
+    for riga in proc.stdout:
         m = re.search(r"(\d+)\s*$", riga)
         if m and int(m[1]) <= 100 and int(m[1]) // 10 != fatto:
             fatto = int(m[1]) // 10
             di(20 + fatto * 4, "Copia del sistema")
-    if p.wait():
+    if proc.wait():
         raise RuntimeError("copia del sistema non riuscita")
     # La cartella principale non deve mai essere scrivibile da tutti.
     os.chown(T, 0, 0)
     os.chmod(T, 0o755)
 
 
-def configura(r, disco, efi, avvio, cifrata):
-    uuid = {k: leggi("blkid", "-s", "UUID", "-o", "value", p) for k, p in (("efi", efi), ("avvio", avvio), ("cifrata", cifrata))}
-    scrivi("/etc/crypttab", f"eduwisp_cifrato UUID={uuid['cifrata']} none luks,discard\n", 0o600)
-    scrivi("/etc/fstab", "/dev/eduwisp/root / ext4 errors=remount-ro 0 1\n"
-           f"UUID={uuid['avvio']} /boot ext4 defaults 0 2\nUUID={uuid['efi']} /boot/efi vfat umask=0077 0 1\n/dev/eduwisp/swap none swap sw 0 0\n")
+def monta_dati():
+    """Le cartelle riservate passano sulla partizione cifrata, con il contenuto che il sistema aveva già."""
+    os.makedirs(T + DATI, mode=0o711, exist_ok=True)
+    esegui("mount", "-o", "nodev,nosuid", "/dev/mapper/eduwisp_dati", T + DATI)
+    os.chmod(T + DATI, 0o711)
+    # A dati chiusi fail2ban cerca comunque il registro di nginx: il file vuoto sta sotto, sul sistema.
+    os.makedirs(T + "/var/log/nginx", exist_ok=True)
+    open(T + "/var/log/nginx/access.log", "a").close()
+    for c in CARTELLE:
+        sotto, sopra = f"{T}/{c}", f"{T}{DATI}/{c}"
+        os.makedirs(sotto, exist_ok=True)
+        if not os.path.exists(sopra):
+            os.makedirs(sopra)
+            esegui("cp", "-a", sotto + "/.", sopra + "/")
+            esegui("chown", "--reference", sotto, sopra)
+            esegui("chmod", "--reference", sotto, sopra)
+        esegui("mount", "--bind", sopra, sotto)
+    os.chmod(T + "/var/lib/eduwisp-installa", 0o700)
+    os.chmod(T + "/etc/ssl/eduwisp", 0o700)
+
+
+def configura(r, p):
+    r["scheda"] = scheda_di_rete()
+    uuid = {k: leggi("blkid", "-s", "UUID", "-o", "value", p[k]) for k in ("efi", "sistema", "dati")}
+    pid_swap = leggi("blkid", "-s", "PARTUUID", "-o", "value", p["swap"])
+    scrivi("/etc/crypttab", f"cswap PARTUUID={pid_swap} /dev/urandom swap,cipher=aes-xts-plain64,size=512\n", 0o600)
+    scrivi("/etc/fstab", f"UUID={uuid['sistema']} / ext4 errors=remount-ro 0 1\nUUID={uuid['efi']} /boot/efi vfat umask=0077 0 1\n"
+           "/dev/mapper/cswap none swap sw 0 0\n")
+    scrivi("/etc/eduwisp-dati.conf", f"DISCO=/dev/disk/by-uuid/{uuid['dati']}\nCARTELLE=\"{' '.join(CARTELLE)}\"\n")
     nome = r["sito"].split(".")[0]
     scrivi("/etc/hostname", r["sito"] + "\n")
     scrivi("/etc/hosts", f"127.0.0.1 localhost\n{r['ip'].split('/')[0]} {r['sito']} {nome}\n::1 localhost ip6-localhost ip6-loopback\n")
     scrivi("/etc/network/interfaces", "auto lo\niface lo inet loopback\n\n"
-           f"auto {scheda_di_rete()}\niface {scheda_di_rete()} inet static\n    address {r['ip']}\n    gateway {r['gateway']}\n")
+           f"auto {r['scheda']}\niface {r['scheda']} inet static\n    address {r['ip']}\n    gateway {r['gateway']}\n")
     scrivi("/etc/resolv.conf", "".join(f"nameserver {d}\n" for d in r["dns"].split()))
     scrivi("/etc/default/keyboard", 'XKBMODEL="pc105"\nXKBLAYOUT="it"\n')
     scrivi("/etc/machine-id", "")
+    scrivi("/etc/initramfs-tools/conf.d/resume", "RESUME=none\n")
+
+
+def sblocco_dalla_rete(r, p, codice):
+    """Lega la partizione dei dati al servizio Tang. Se non riesce, si continua: resta il codice."""
+    if not r["tang"]:
+        return "codice"
+    i = ipaddress.IPv4Interface(r["ip"])
+    subprocess.run(["ip", "addr", "add", str(i), "dev", r["scheda"]], capture_output=True)
+    try:
+        for tentativo in range(5):
+            try:
+                esegui("curl", "-fsS", "-m", "5", "-o", "/dev/null", r["tang"] + "/adv")
+                break
+            except subprocess.CalledProcessError:
+                time.sleep(3)
+        esegui("clevis", "luks", "bind", "-y", "-k", "-", "-d", p["dati"], "tang", json.dumps({"url": r["tang"]}), ingresso=codice)
+        return "rete"
+    except subprocess.CalledProcessError:
+        with open(REGISTRO) as f:
+            ultime = [x.strip() for x in f.read().splitlines()[-4:] if x.strip()]
+        return "non riuscito: " + " / ".join(ultime)[-300:]
+    finally:
+        subprocess.run(["ip", "addr", "del", str(i), "dev", r["scheda"]], capture_output=True)
 
 
 def avvio_del_sistema(disco):
@@ -133,9 +185,6 @@ def avvio_del_sistema(disco):
         esegui("mount", "--rbind", "/" + d, f"{T}/{d}")
         esegui("mount", "--make-rslave", f"{T}/{d}")
     dentro("ssh-keygen", "-A")
-    # Il sistema ha già driver video e tema nell'initramfs (costruisci.sh): senza, in UEFI la richiesta
-    # del codice del disco è illeggibile.
-    # Lo sfondo del menu sta in /boot, l'unica parte leggibile prima del codice.
     os.makedirs(T + "/boot/grub", exist_ok=True)
     esegui("cp", "-r", T + "/usr/share/eduwisp/grub", T + "/boot/grub/eduwisp")
     scrivi("/etc/default/grub", 'GRUB_DEFAULT=0\nGRUB_TIMEOUT=3\nGRUB_DISTRIBUTOR="EduWISP Family"\n'
@@ -149,20 +198,26 @@ def avvio_del_sistema(disco):
     dentro("update-grub")
 
 
-def lascia_le_risposte(r, codice):
-    """Servono al primo avvio, che poi le distrugge. Stanno solo sul disco cifrato."""
+def servizi(r, codice, sblocco):
+    """Apertura dei dati a ogni avvio, primo avvio e risposte (queste solo sui dati cifrati)."""
     esegui("cp", "-r", INSTALLA, T + "/opt/eduwisp-installa")
-    esegui("cp", T + "/opt/eduwisp-installa/primo-avvio/eduwisp-primo-avvio.service", T + "/etc/systemd/system/")
-    esegui("chmod", "0755", T + "/opt/eduwisp-installa/primo-avvio/configura.sh")
-    dentro("systemctl", "enable", "eduwisp-primo-avvio.service")
+    pa = T + "/opt/eduwisp-installa/primo-avvio"
+    esegui("chmod", "0755", pa + "/configura.sh")
+    esegui("install", "-m", "0755", pa + "/eduwisp-dati", T + "/usr/local/sbin/eduwisp-dati")
+    for u in ("eduwisp-primo-avvio.service", "eduwisp-dati.service"):
+        esegui("install", "-m", "0644", f"{pa}/{u}", T + "/etc/systemd/system/" + u)
+    for s in SERVIZI:
+        scrivi(f"/etc/systemd/system/{s}.service.d/10-eduwisp-dati.conf", "[Unit]\nConditionPathIsMountPoint=/srv/dati\n")
+    dentro("systemctl", "enable", "eduwisp-dati.service", "eduwisp-primo-avvio.service")
     base = "/var/lib/eduwisp-installa/risposte"
     os.makedirs(T + base, mode=0o700, exist_ok=True)
-    os.chmod(T + base, 0o700)
-    for k in ("sito", "esposizione", "proxy", "amministrazione", "porta", "email", "utente", "password"):
+    for k in ("sito", "esposizione", "proxy", "amministrazione", "porta", "tang", "email", "utente", "password"):
         scrivi(f"{base}/{k}", r[k], 0o600)
-    scrivi("/root/EDUWISP-CODICI.txt", "EduWISP - codici di questo server\n\n"
-           f"Disco cifrato (serve a ogni avvio): {codice}\n\n"
+    scrivi(f"{base}/sblocco", sblocco, 0o600)
+    scrivi("/var/lib/eduwisp-installa/EDUWISP-CODICI.txt", "EduWISP - codici di questo server\n\n"
+           f"Dati cifrati (servono se lo sblocco dalla rete non funziona): {codice}\n\n"
            "Copia questo codice FUORI dal server, poi puoi cancellare il file:\n  shred -u /root/EDUWISP-CODICI.txt\n", 0o600)
+    os.symlink("/var/lib/eduwisp-installa/EDUWISP-CODICI.txt", T + "/root/EDUWISP-CODICI.txt")
 
 
 def chiudi_disco():
@@ -171,12 +226,10 @@ def chiudi_disco():
         esegui("umount", "-R", "-l", f"{T}/{d}")
     esegui("umount", "-R", T)
     esegui("sync")
-    # Se un servizio tiene ancora il volume lo chiude il riavvio: i dati sono già scritti.
-    for comando in (("vgchange", "-an", "eduwisp"), ("cryptsetup", "close", "eduwisp_cifrato")):
-        try:
-            esegui(*comando)
-        except subprocess.CalledProcessError:
-            break
+    try:
+        esegui("cryptsetup", "close", "eduwisp_dati")
+    except subprocess.CalledProcessError:
+        pass  # lo chiude il riavvio: i dati sono già scritti
 
 
 def installa():
@@ -186,32 +239,35 @@ def installa():
             return 1
     os.umask(0o022)
     r = json.load(sys.stdin)
-    for controllo in (controlli.disco, controlli.rete, controlli.sito, controlli.accesso, controlli.amministratore):
+    r.setdefault("tang", "")
+    for controllo in (controlli.disco, controlli.rete, controlli.sito, controlli.accesso, controlli.tang, controlli.amministratore):
         errore = controllo(r)
         if errore:
             di(0, errore)
             return 1
     codice = "-".join("".join(secrets.choice(ALFABETO) for _ in range(5)) for _ in range(5))
-    disco = r["disco"]
     try:
-        di(5, "Cifratura del disco")
-        parti = prepara_disco(disco, codice)
+        di(5, "Preparazione del disco e cifratura dei dati")
+        p = prepara_disco(r["disco"], codice)
         di(20, "Copia del sistema")
         copia_sistema()
+        monta_dati()
         di(65, "Rete e nome del server")
-        configura(r, disco, *parti)
+        configura(r, p)
+        di(70, "Sblocco dalla rete")
+        sblocco = sblocco_dalla_rete(r, p, codice)
         di(75, "Avvio del sistema")
-        avvio_del_sistema(disco)
+        avvio_del_sistema(r["disco"])
         dentro("chpasswd", ingresso=f"root:{r['root']}\n")
         di(92, "Ultimi passi")
-        lascia_le_risposte(r, codice)
+        servizi(r, codice, sblocco)
         esegui("sync")
         chiudi_disco()
     except (subprocess.CalledProcessError, OSError, RuntimeError) as e:
         passo = " ".join(e.cmd[:3]) if isinstance(e, subprocess.CalledProcessError) else str(e)
         di(0, f"errore in: {passo}")
         return 1
-    di(100, "Installazione completata", codice=codice)
+    di(100, "Installazione completata", codice=codice, sblocco=sblocco)
     return 0
 
 

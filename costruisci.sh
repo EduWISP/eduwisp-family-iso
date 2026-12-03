@@ -21,7 +21,7 @@ COMUNI=linux-image-amd64,systemd-sysv,dbus,udev,kmod,iproute2,ifupdown,locales,c
 
 echo "== sistema da installare"
 mmdebstrap --variant=important --components=main,non-free-firmware \
-  --include="$COMUNI,cryptsetup-initramfs,systemd-cryptsetup,openssh-server,grub-pc-bin,grub-efi-amd64-bin,grub-efi-amd64-signed,shim-signed,grub2-common,ansible,git,python3-venv,curl,openssl,sudo,qemu-guest-agent,systemd-timesyncd,nano,plymouth,plymouth-label,fontconfig-config,fonts-dejavu-core,zstd" \
+  --include="$COMUNI,systemd-cryptsetup,openssh-server,grub-pc-bin,grub-efi-amd64-bin,grub-efi-amd64-signed,shim-signed,grub2-common,ansible,git,python3-venv,curl,openssl,sudo,qemu-guest-agent,systemd-timesyncd,nano,plymouth,plymouth-label,clevis,clevis-luks,fontconfig-config,fonts-dejavu-core,zstd" \
   --customize-hook='mkdir -p "$1/usr/share/plymouth/themes/eduwisp" "$1/usr/share/eduwisp"' \
   --customize-hook="sync-in '$QUI/marchio/plymouth' /usr/share/plymouth/themes/eduwisp" \
   --customize-hook="copy-in '$QUI/marchio/grub' /usr/share/eduwisp" \
@@ -38,7 +38,7 @@ mkdir "$L/installatore"
 cp "$QUI"/installatore-eduwisp/{interfaccia.py,motore.py,risposte.py,eduwisp-mark.svg} "$L/installatore/"
 cp "$QUI"/installatore-eduwisp/{eduwisp-installatore.service,avvia.sh} "$L/installatore/"
 mmdebstrap --variant=important --components=main,non-free-firmware \
-  --include="$COMUNI,live-boot,live-boot-initramfs-tools,gdisk,parted,dosfstools,e2fsprogs,squashfs-tools,xserver-xorg-core,xserver-xorg-input-libinput,xserver-xorg-video-fbdev,xserver-xorg-video-vesa,xinit,x11-xserver-utils,x11-xkb-utils,openbox,python3-gi,gir1.2-gtk-3.0,librsvg2-common,fonts-dejavu-core,adwaita-icon-theme" \
+  --include="$COMUNI,clevis,clevis-luks,live-boot,live-boot-initramfs-tools,gdisk,parted,dosfstools,e2fsprogs,squashfs-tools,xserver-xorg-core,xserver-xorg-input-libinput,xserver-xorg-video-fbdev,xserver-xorg-video-vesa,xinit,x11-xserver-utils,x11-xkb-utils,openbox,python3-gi,gir1.2-gtk-3.0,librsvg2-common,fonts-dejavu-core,adwaita-icon-theme" \
   --customize-hook="copy-in '$L/installatore' /opt" \
   --customize-hook='chown -R 0:0 "$1/opt/installatore"' \
   --customize-hook='echo "it_IT.UTF-8 UTF-8" > "$1/etc/locale.gen"; chroot "$1" locale-gen; echo LANG=it_IT.UTF-8 > "$1/etc/default/locale"; echo eduwisp-installatore > "$1/etc/hostname"; mv "$1/opt/installatore/eduwisp-installatore.service" "$1/etc/systemd/system/"; chmod 0755 "$1"/opt/installatore/*.py "$1/opt/installatore/avvia.sh"; chroot "$1" systemctl enable eduwisp-installatore.service; chroot "$1" systemctl mask getty@tty1.service; chroot "$1" passwd -l root' \

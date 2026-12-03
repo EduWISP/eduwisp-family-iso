@@ -54,7 +54,7 @@ def dischi():
 
 
 class Installatore(Gtk.Window):
-    PASSI = ["Benvenuto", "Disco", "Rete", "Sito", "Accesso", "Amministratore", "Riepilogo", "Installazione", "Codice del disco"]
+    PASSI = ["Benvenuto", "Disco", "Rete", "Sito", "Accesso", "Amministratore", "Riepilogo", "Installazione", "Codice dei dati"]
 
     def __init__(self):
         super().__init__(title="EduWISP")
@@ -116,7 +116,7 @@ class Installatore(Gtk.Window):
         b.add(etichetta("Versione alpha: usa solo dati di esempio, mai dati veri di minori.", "avviso"))
 
     def disco(self, b):
-        b.add(etichetta("Il disco scelto verrà cancellato e cifrato per intero. Prima c'è un'ultima conferma.", "avviso"))
+        b.add(etichetta("Il disco scelto verrà cancellato. Il sistema resta in chiaro e si avvia da solo; i dati delle famiglie vanno in una parte cifrata. Prima c'è un'ultima conferma.", "avviso"))
         b.add(etichetta("Si usa un solo disco. In una VM fai i backup, per esempio con Proxmox Backup Server; su un computer usa almeno un RAID 1.", "spiega"))
         self.scelte = []
         gruppo = None
@@ -152,6 +152,10 @@ class Installatore(Gtk.Window):
     def accesso(self, b):
         self.campo(b, "amministrazione", "Rete di amministrazione", aiuto="Solo da qui si entra in SSH come root")
         self.campo(b, "porta", "Porta SSH", "22")
+        self.campo(b, "tang", "Sblocco automatico dei dati dalla rete (consigliato)",
+                   aiuto="Indirizzo del servizio Tang nella rete interna, per esempio http://192.168.1.28:7500. Con questo i dati si aprono "
+                         "da soli all'avvio quando il server è nella sua rete. Altrimenti, o se il servizio è spento, si aprono con "
+                         "il codice: eduwisp-dati, anche via SSH.")
         b.add(etichetta("Dopo l'installazione entra dal tuo PC con ssh root@IP e la password di root che scegli nella prossima pagina. "
                         "Uno script ti farà cambiare la password e mettere la tua chiave SSH, poi spegnerà l'accesso con password. "
                         "Hai 24 ore; dopo si riapre solo dalla console.", "avviso"))
@@ -182,11 +186,13 @@ class Installatore(Gtk.Window):
         b.add(self.stato)
 
     def mostra_codice(self, b):
-        b.add(etichetta("Scrivi questo codice e conservalo FUORI dal server. Serve a ogni avvio: se lo perdi, perdi i dati.", "avviso"))
+        b.add(etichetta("Scrivi questo codice e conservalo FUORI dal server. Apre i dati quando lo sblocco dalla rete non funziona: se lo perdi, perdi i dati.", "avviso"))
         self.etichetta_codice = Gtk.Label(selectable=False)
         self.etichetta_codice.get_style_context().add_class("codice")
         b.add(self.etichetta_codice)
-        b.add(etichetta("Una copia è in /root/EDUWISP-CODICI.txt, dentro il disco cifrato.", "spiega"))
+        b.add(etichetta("Una copia è in /root/EDUWISP-CODICI.txt, dentro la parte cifrata.", "spiega"))
+        self.errore_sblocco = etichetta("", "errore")
+        b.add(self.errore_sblocco)
         self.campo(b, "verifica", "Per controllo, scrivi gli ultimi 5 caratteri")
 
     # --- navigazione ----------------------------------------------------------------------
@@ -210,7 +216,7 @@ class Installatore(Gtk.Window):
             e = {"interna": "solo rete interna", "pubblico": "IP pubblico", "proxy": "reverse proxy " + self.r["proxy"]}[self.r["esposizione"]]
             self.testo_riepilogo.set_text(
                 f"Disco da cancellare: {self.r['disco']}\n\nIndirizzo: {self.r['ip']}   Gateway: {self.r['gateway']}\nDNS: {self.r['dns']}\n\n"
-                f"Sito: https://{self.r['sito']}   ({e})\n\nSSH: porta {self.r['porta']}, da {self.r['amministrazione']}\n\nAmministratore: {self.r['utente']} ({self.r['email']})\n")
+                f"Sito: https://{self.r['sito']}   ({e})\n\nSSH: porta {self.r['porta']}, da {self.r['amministrazione']}\nAvvio: {('sblocco dalla rete ' + self.r['tang']) if self.r['tang'] else 'codice dei dati a ogni avvio'}\n\nAmministratore: {self.r['utente']} ({self.r['email']})\n")
         self.pagine.set_visible_child_name(str(passo))
         # Si può fare tutto da tastiera: il cursore parte dal primo campo della pagina.
         primo = {2: "ip", 3: "sito", 4: "amministrazione", 5: "email", 8: "verifica"}.get(passo)
@@ -226,6 +232,8 @@ class Installatore(Gtk.Window):
         self.leggi()
         controllo = {1: controlli.disco, 2: controlli.rete, 3: controlli.sito, 4: controlli.accesso, 5: controlli.amministratore}.get(self.passo)
         errore = controllo(self.r) if controllo else ""
+        if self.passo == 4 and not errore:
+            errore = controlli.tang(self.r)
         if self.passo == 8:
             if self.r["verifica"].lower() != self.codice[-5:]:
                 errore = "Non corrisponde: ricontrolla il codice che hai scritto."
@@ -264,6 +272,9 @@ class Installatore(Gtk.Window):
             return
         self.codice = ultimo["codice"]
         self.etichetta_codice.set_text(self.codice)
+        s = ultimo.get("sblocco", "")
+        if s.startswith("non riuscito"):
+            self.errore_sblocco.set_text("Sblocco dalla rete NON collegato (" + s[len("non riuscito: "):] + "). Dopo il primo accesso usa: eduwisp-dati collega " + self.r["tang"])
         for k in ("password", "password2", "root", "root2"):
             self.campi[k].set_text("")
             self.r[k] = ""

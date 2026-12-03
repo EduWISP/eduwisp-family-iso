@@ -20,6 +20,7 @@ APERTO = "/etc/ssh/sshd_config.d/10-eduwisp-primo-accesso.conf"
 STATO = "/var/lib/eduwisp-installa"
 SCADENZA = STATO + "/scadenza"
 PASSWORD_FATTA = STATO + "/password-cambiata"
+ISTRUZIONI = "/etc/issue.d/eduwisp-primo-accesso.issue"
 PROVATA = "/run/eduwisp-chiave-provata"
 IN_ATTESA = "/run/eduwisp-in-attesa"
 CHIAVI = "/root/.ssh/authorized_keys"
@@ -102,10 +103,16 @@ def apri():
     scrivi(APERTO, CONFIGURAZIONE, 0o644)
     ricarica_ssh()
     subprocess.run(["systemctl", "enable", "--now", "eduwisp-primo-accesso.timer"], check=True, capture_output=True)
+    if not os.path.exists(ISTRUZIONI):
+        quando = time.strftime("%d/%m %H:%M", time.localtime(time.time() + ORE * 3600))
+        os.makedirs(os.path.dirname(ISTRUZIONI), exist_ok=True)
+        scrivi(ISTRUZIONI, f"Accesso SSH con password aperto fino al {quando}, solo dalla rete di amministrazione.\n\n", 0o644)
 
 
 def chiudi(motivo, aspetta=True):
     """Torna la configurazione del ruolo: solo chiavi."""
+    if os.path.exists(ISTRUZIONI):
+        os.remove(ISTRUZIONI)
     if os.path.exists(APERTO):
         os.remove(APERTO)
         ricarica_ssh(aspetta)
@@ -192,7 +199,7 @@ def qualcuno_aspetta():
 
 def codice_del_disco():
     testo = leggi("/root/EDUWISP-CODICI.txt")
-    if testo and input("\nMostro il codice del disco cifrato, per copiarlo fuori dal server? [s/N] ").strip().lower() in ("s", "si", "sì"):
+    if testo and input("\nMostro il codice dei dati cifrati, per copiarlo fuori dal server? [s/N] ").strip().lower() in ("s", "si", "sì"):
         print("\n" + testo)
 
 
