@@ -1,0 +1,19 @@
+name: Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install pytest
+      - run: python -m pytest -q installatore-eduwisp/tests
+      - run: python -m compileall -q installatore-eduwisp
+      - run: shellcheck -S warning costruisci.sh primo-avvio/configura.sh installatore-eduwisp/avvia.sh

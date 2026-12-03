@@ -1,0 +1,88 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Michele Salerno e i contributori di EduWISP
+"""Controllo delle risposte, senza grafica: ogni funzione restituisce il messaggio di errore o ""."""
+
+import ipaddress
+import re
+
+NOME = re.compile(r"([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}")
+CHIAVE = re.compile(
+    r"(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp256|sk-ssh-ed25519@openssh\.com) [A-Za-z0-9+/=]+( .*)?"
+)
+
+
+def _ip(testo):
+    try:
+        return ipaddress.IPv4Address(testo)
+    except ValueError:
+        return None
+
+
+def rete(r):
+    try:
+        i = ipaddress.IPv4Interface(r["ip"])
+    except ValueError:
+        i = None
+    if i is None or "/" not in r["ip"] or i.network.prefixlen > 30 or i.network.prefixlen < 8:
+        return "Indirizzo IP: scrivilo con la maschera, per esempio 192.168.1.29/24."
+    if i.ip in (i.network.network_address, i.network.broadcast_address):
+        return "Indirizzo IP: questo è l'indirizzo della rete, non di un server."
+    g = _ip(r["gateway"])
+    if g is None or g not in i.network or g == i.ip:
+        return "Gateway: deve essere un altro indirizzo della stessa rete."
+    dns = r["dns"].split()
+    if not dns or any(_ip(d) is None for d in dns):
+        return "DNS: scrivi uno o più indirizzi IP, separati da spazi."
+    return ""
+
+
+def sito(r):
+    if not NOME.fullmatch(r["sito"]) or len(r["sito"]) > 253:
+        return "Dominio: scrivilo completo e in minuscolo, per esempio famiglia.example.org."
+    if r["esposizione"] not in ("pubblico", "proxy", "interna"):
+        return "Scegli come si raggiunge il server."
+    if r["esposizione"] == "proxy" and (_ip(r["proxy"]) is None or r["proxy"] == r["ip"].split("/")[0]):
+        return "Reverse proxy: scrivi il suo indirizzo IP, diverso da quello di questo server."
+    return ""
+
+
+def accesso(r):
+    try:
+        n = ipaddress.IPv4Network(r["amministrazione"])
+    except ValueError:
+        n = None
+    if n is None or n.prefixlen < 8:
+        return "Rete di amministrazione: per esempio 192.168.1.0/24."
+    if not r["porta"].isdecimal() or not 1 <= int(r["porta"]) <= 65535 or int(r["porta"]) in (80, 443, 8443):
+        return "Porta SSH: un numero da 1 a 65535, diverso da 80, 443 e 8443."
+    c = r["chiave"].strip()
+    if c and not re.fullmatch(r"github:[A-Za-z0-9-]{1,39}", c) and not CHIAVE.fullmatch(c):
+        return "Chiave SSH: github:UTENTE, una chiave pubblica completa, oppure vuoto."
+    return ""
+
+
+def amministratore(r):
+    if not re.fullmatch(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", r["email"]):
+        return "Email non valida."
+    if not re.fullmatch(r"[a-z][a-z0-9._-]{2,30}", r["utente"]):
+        return "Nome utente: da 3 a 31 caratteri, lettere minuscole, numeri, punto e trattini."
+    for campo, nome in (("password", "EduWISP"), ("root", "root")):
+        if len(r[campo]) < 12:
+            return f"Password di {nome}: almeno 12 caratteri."
+        if r[campo] != r[campo + "2"]:
+            return f"Le due password di {nome} sono diverse."
+    if r["password"] == r["root"]:
+        return "Usa due password diverse per EduWISP e per root."
+    return ""
+
+
+def disco(r):
+    return "" if r.get("disco", "").startswith("/dev/") else "Scegli un disco."
+
+
+def rete_di(ip):
+    """Rete di amministrazione proposta a partire dall'indirizzo del server."""
+    try:
+        return str(ipaddress.IPv4Interface(ip).network)
+    except ValueError:
+        return ""

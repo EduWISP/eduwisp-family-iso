@@ -1,0 +1,13 @@
+[Unit]
+Description=Installatore grafico di EduWISP
+After=systemd-user-sessions.service
+
+[Service]
+Environment=HOME=/root LANG=it_IT.UTF-8
+ExecStart=/usr/bin/xinit /opt/installatore/avvia.sh -- /usr/bin/Xorg :0 vt1 -nolisten tcp -noreset
+Restart=on-failure
+RestartSec=3
+StandardOutput=journal
+
+[Install]
+WantedBy=multi-user.target

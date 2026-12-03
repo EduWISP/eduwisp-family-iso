@@ -1,0 +1,56 @@
+name: ISO
+
+# Un tag v* costruisce la ISO e la pubblica come release. A mano: solo costruzione, senza release.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  costruisci:
+    runs-on: ubuntu-latest
+    container:
+      image: debian:trixie
+      options: --privileged
+    steps:
+      - name: Strumenti
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates git mmdebstrap squashfs-tools grub-pc-bin grub-efi-amd64-bin grub-common xorriso mtools dosfstools
+      - uses: actions/checkout@v4
+      - name: Ruolo al commit fissato
+        run: |
+          git clone -q https://github.com/EduWISP/ansible-eduwisp /tmp/ansible-eduwisp
+          git -C /tmp/ansible-eduwisp cat-file -e "$(cat RUOLO)^{commit}"
+      - name: Costruisce la ISO
+        run: ./costruisci.sh /tmp/ansible-eduwisp "$(cat RUOLO)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: iso
+          path: uscita/
+          retention-days: 7
+          compression-level: 0
+
+  pubblica:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: costruisci
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: iso
+          path: uscita
+      - name: Release (versione di prova)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" uscita/* --repo "$GITHUB_REPOSITORY" --prerelease --title "EduWISP famiglia $TAG" \
+            --notes "Versione alpha: solo dati di esempio, non per la produzione. Controlla l'impronta con: sha256sum -c *.sha256
+
+          Alpha: example data only, not for production."

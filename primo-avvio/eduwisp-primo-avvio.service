@@ -1,0 +1,23 @@
+[Unit]
+Description=EduWISP: installazione al primo avvio
+After=network-online.target
+Wants=network-online.target
+Before=getty@tty1.service
+Conflicts=getty@tty1.service
+ConditionPathExists=!/var/lib/eduwisp-installa/fatto
+
+[Service]
+Type=oneshot
+ExecStart=/opt/eduwisp-installa/primo-avvio/configura.sh
+ExecStopPost=+/bin/systemctl --no-block start getty@tty1.service
+StandardInput=tty
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+Environment=TERM=linux HOME=/root LANG=it_IT.UTF-8
+TimeoutStartSec=infinity
+
+[Install]
+WantedBy=multi-user.target

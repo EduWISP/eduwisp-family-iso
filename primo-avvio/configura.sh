@@ -1,0 +1,93 @@
+#!/bin/bash
+# Primo avvio: installa EduWISP con le risposte date nell'installatore, senza altre domande.
+set -euo pipefail
+BASE=/opt/eduwisp-installa
+STATO=/var/lib/eduwisp-installa
+R=$STATO/risposte
+REGISTRO=/var/log/eduwisp-installa.log
+CERT=/etc/ssl/eduwisp
+umask 077
+leggi() { cat "$R/$1" 2>/dev/null || true; }
+
+# Solo i nostri messaggi sulla schermata: niente righe del kernel né di systemd.
+dmesg -n 1 || true
+kill -s SIGRTMIN+21 1 || true
+clear 2>/dev/null || true
+echo "EduWISP famiglia, versione alpha: installazione in corso (circa 10 minuti)."
+echo "Registro: $REGISTRO"
+
+for _ in $(seq 1 30); do curl -fsS --max-time 5 -o /dev/null https://github.com && break; sleep 4; done
+
+CHIAVE=$(leggi chiave)
+mkdir -p /root/.ssh
+case "$CHIAVE" in
+  github:*) curl -fsS --max-time 20 "https://github.com/${CHIAVE#github:}.keys" > /root/.ssh/authorized_keys || echo "Chiavi GitHub non scaricate: per ora solo console." ;;
+  ?*) printf '%s\n' "$CHIAVE" > /root/.ssh/authorized_keys ;;
+esac
+
+# Certificato autofirmato: va bene per provare dal browser, le app non lo accettano.
+SITO=$(leggi sito)
+mkdir -p "$CERT"
+if [ ! -s "$CERT/sito.key" ]; then
+  openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 365 \
+    -keyout "$CERT/sito.key" -out "$CERT/sito.pem" -subj "/CN=$SITO" -addext "subjectAltName=DNS:$SITO" 2>/dev/null
+fi
+
+VARS=$(mktemp -p /dev/shm XXXXXX.json)
+trap 'shred -u "$VARS" 2>/dev/null || true' EXIT
+python3 - "$R" "$CERT" > "$VARS" <<'P'
+import json, os, sys
+
+cartella, cert = sys.argv[1:]
+
+
+def leggi(nome):
+    p = os.path.join(cartella, nome)
+    return open(p).read().strip("\n") if os.path.exists(p) else ""
+
+
+v = {
+    "eduwisp_domains": [leggi("sito")],
+    "eduwisp_environment_notice": "Versione alpha: solo dati di esempio, mai dati veri",
+    "eduwisp_family_instance_separate": True,
+    "eduwisp_demo_data": False,
+    "eduwisp_admin_networks": [leggi("amministrazione")],
+    "eduwisp_fail2ban_ignoreip": [leggi("amministrazione")],
+    "eduwisp_ssh_port": int(leggi("porta")),
+    "eduwisp_ssh_allow_users": ["root"],
+    "eduwisp_ssh_admin_only": True,
+    "eduwisp_tls_certificate": cert + "/sito.pem",
+    "eduwisp_tls_certificate_key": cert + "/sito.key",
+    "eduwisp_admin_user": leggi("utente"),
+    "eduwisp_admin_email": leggi("email"),
+    "eduwisp_admin_password": leggi("password"),
+}
+if leggi("esposizione") == "proxy":
+    v["eduwisp_proxy_addresses"] = [leggi("proxy")]
+    v["eduwisp_proxy_only"] = True
+json.dump(v, sys.stdout)
+P
+
+# Il registro resta riservato; il resto dell'installazione usa i permessi normali, altrimenti
+# l'utente eduwisp non può leggere i propri programmi.
+: > "$REGISTRO"
+umask 022
+if ANSIBLE_ROLES_PATH=$BASE ANSIBLE_NOCOLOR=1 ANSIBLE_PIPELINING=1 ansible-playbook -i localhost, -c local \
+    -e ansible_python_interpreter=/usr/bin/python3 -e "@$VARS" "$BASE/primo-avvio/famiglia.yml" 2>&1 | tee "$REGISTRO" | grep --line-buffered '^TASK'; then
+  find "$R" -type f -exec shred -u {} +
+  rmdir "$R"
+  touch "$STATO/fatto"
+  IP=$(hostname -I | awk '{print $1}')
+  cat > /etc/issue <<F
+
+EduWISP famiglia (alpha)   https://$SITO   IP $IP
+Solo dati di esempio. Certificato autofirmato: il browser avvisa e le app non si collegano.
+Codice del disco: /root/EDUWISP-CODICI.txt (copialo fuori dal server)
+
+F
+  cat /etc/issue
+  systemctl is-active eduwisp nginx postgresql | tr '\n' ' '
+else
+  echo "Installazione non riuscita. Registro: $REGISTRO. Al prossimo avvio si riprova."
+  exit 1
+fi

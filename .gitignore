@@ -1,0 +1,6 @@
+lavoro.*/
+uscita/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+*.iso
