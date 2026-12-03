@@ -9,7 +9,7 @@ import risposte as R  # noqa: E402
 
 BUONE = dict(
     disco="/dev/vda", ip="192.168.1.29/24", gateway="192.168.1.1", dns="9.9.9.9 1.1.1.1",
-    sito="famiglia.example.org", esposizione="proxy", proxy="192.168.1.28",
+    sito="family.example.org", esposizione="proxy", proxy="192.168.1.28",
     amministrazione="192.168.1.0/24", porta="2400",
     email="admin@example.org", utente="admin",
     password="password-uno-1", password2="password-uno-1", root="password-due-2", root2="password-due-2",

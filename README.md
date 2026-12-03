@@ -2,7 +2,7 @@
 
 # eduwisp-family-iso
 
-**ISO di installazione del server famiglia** · *Family server installation ISO*
+**ISO di installazione di EduWISP Family** · *Family server installation ISO*
 
 Immagine avviabile con un installatore grafico guidato: cifra il disco e installa il server del controllo familiare EduWISP su Debian 13.
 
@@ -17,7 +17,7 @@ Requisiti: PC o VM a 64 bit, 2 CPU, 4 GB di RAM, **un solo disco** da 40 GB (min
 1. Scarica dalle [release](https://github.com/EduWISP/eduwisp-family-iso/releases) la ISO e il file `.asc`, poi verifica la **firma di EduWISP**:
    ```bash
    gpg --import chiave-rilasci.asc      # da questo repository
-   gpg --verify eduwisp-famiglia-*.iso.asc eduwisp-famiglia-*.iso
+   gpg --verify eduwisp-family-*.iso.asc eduwisp-family-*.iso
    ```
    Impronta della chiave: `4581 2A28 3534 41A7 D49E  637B E7FE 0850 F550 CB95`. La firma si mette a mano, dopo aver provato la ISO: la CI non ha la chiave.
 2. Avvia dalla ISO e rispondi: disco, rete (a mano), dominio, IP pubblico o reverse proxy, rete di amministrazione e porta SSH, amministratore.

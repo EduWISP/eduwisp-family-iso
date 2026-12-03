@@ -21,13 +21,13 @@ intendedAudience:
 
 description:
   it:
-    shortDescription: "EduWISP — ISO famiglia"
-    longDescription: "Immagine di installazione del server famiglia EduWISP su Debian stable, con installatore grafico guidato e disco cifrato. Fa parte di EduWISP, piattaforma open source e gratuita per la gestione dei dispositivi digitali di proprietà delle scuole, con MDM, gestione scolastica, Family Control e prevenzione del cyberbullismo. Il progetto è in fase di progettazione e rispetta come vincolo bloccante il GDPR e la normativa italiana su privacy e minori. Documentazione: https://eduwisp.org/docs/"
+    shortDescription: "EduWISP — ISO Family"
+    longDescription: "Immagine di installazione di EduWISP Family su Debian stable, con installatore grafico guidato e disco cifrato. Fa parte di EduWISP, piattaforma open source e gratuita per la gestione dei dispositivi digitali di proprietà delle scuole, con MDM, gestione scolastica, Family Control e prevenzione del cyberbullismo. Il progetto è in fase di progettazione e rispetta come vincolo bloccante il GDPR e la normativa italiana su privacy e minori. Documentazione: https://eduwisp.org/docs/"
     documentation: "https://eduwisp.org/docs/"
     features:
       - "Installatore grafico guidato con disco cifrato"
   en:
-    shortDescription: "EduWISP — ISO famiglia"
+    shortDescription: "EduWISP — ISO Family"
     longDescription: "Installation image of the EduWISP family server on Debian stable, with a guided graphical installer and an encrypted disk. Part of EduWISP, a free and open-source platform to manage school-owned digital devices, with MDM, school management, family control and cyberbullying prevention. The project is in the design phase and treats GDPR and Italian law on privacy and minors as a blocking constraint. Documentation: https://eduwisp.org/docs/en/"
     documentation: "https://eduwisp.org/docs/en/"
     features:

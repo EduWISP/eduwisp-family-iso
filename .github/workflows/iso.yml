@@ -50,7 +50,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
-          gh release create "$TAG" uscita/* --repo "$GITHUB_REPOSITORY" --prerelease --title "EduWISP famiglia $TAG" \
+          gh release create "$TAG" uscita/* --repo "$GITHUB_REPOSITORY" --prerelease --title "EduWISP Family $TAG" \
             --notes "Versione alpha: solo dati di esempio, non per la produzione. Controlla l'impronta con: sha256sum -c *.sha256
 
           Alpha: example data only, not for production."

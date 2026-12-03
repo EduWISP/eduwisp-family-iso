@@ -1,7 +1,7 @@
 #!/usr/bin/python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 Michele Salerno e i contributori di EduWISP
-"""Installatore grafico di EduWISP famiglia: fa le domande e passa le risposte al motore."""
+"""Installatore grafico di EduWISP Family: fa le domande e passa le risposte al motore."""
 
 import json
 import os
@@ -50,7 +50,7 @@ def dischi():
     d = json.loads(subprocess.run(
         ["lsblk", "-bdJo", "PATH,SIZE,MODEL,TYPE,RO,FSTYPE,LABEL"], capture_output=True, text=True, check=True).stdout)
     return [x for x in d["blockdevices"] if x["type"] == "disk" and not x["ro"] and int(x["size"]) >= 20 * 10**9
-            and x["label"] != "EDUWISP_FAMIGLIA" and not x["path"].startswith(("/dev/zram", "/dev/loop"))]
+            and x["label"] != "EDUWISP_FAMILY" and not x["path"].startswith(("/dev/zram", "/dev/loop"))]
 
 
 class Installatore(Gtk.Window):
@@ -68,7 +68,7 @@ class Installatore(Gtk.Window):
         segno = GdkPixbuf.Pixbuf.new_from_file_at_scale(os.path.join(QUI, "eduwisp-mark.svg"), 84, 84, True)
         lato.pack_start(Gtk.Image(pixbuf=segno, halign=Gtk.Align.START), False, False, 0)
         lato.pack_start(etichetta("EduWISP", "marca"), False, False, 0)
-        lato.pack_start(etichetta("Famiglia · alpha"), False, False, 0)
+        lato.pack_start(etichetta("Family · alpha"), False, False, 0)
         self.voci = [etichetta(p) for p in self.PASSI]
         for i, v in enumerate(self.voci):
             lato.pack_start(v, False, False, 10 if i == 0 else 0)
@@ -135,7 +135,7 @@ class Installatore(Gtk.Window):
         self.campo(b, "dns", "Server DNS", "9.9.9.9 1.1.1.1")
 
     def sito(self, b):
-        self.campo(b, "sito", "Dominio", aiuto="L'indirizzo da aprire nel browser e nelle app, per esempio famiglia.example.org")
+        self.campo(b, "sito", "Dominio", aiuto="L'indirizzo da aprire nel browser e nelle app, per esempio family.example.org")
         b.add(etichetta("Come si raggiunge il server da Internet?"))
         self.esposizione = []
         g = None
@@ -163,6 +163,10 @@ class Installatore(Gtk.Window):
         self.campo(b, "password2", "Ripeti la password EduWISP", segreto=True)
         self.campo(b, "root", "Password di root, per il primo accesso (diversa dall'altra)", segreto=True)
         self.campo(b, "root2", "Ripeti la password di root", segreto=True)
+        mostra = Gtk.CheckButton(label="Mostra le password")
+        mostra.connect("toggled", lambda c: [self.campi[k].set_visibility(c.get_active()) for k in ("password", "password2", "root", "root2")])
+        b.add(mostra)
+        self.mostra_password = mostra
 
     def riepilogo(self, b):
         self.testo_riepilogo = etichetta("")
@@ -199,6 +203,8 @@ class Installatore(Gtk.Window):
         self.avanti.set_label({6: "Cancella il disco e installa", 8: "Riavvia"}.get(passo, "Avanti"))
         if passo == 4 and not self.campi["amministrazione"].get_text():
             self.campi["amministrazione"].set_text(controlli.rete_di(self.r["ip"]))
+        if passo != 5:
+            self.mostra_password.set_active(False)  # lasciando la pagina le password tornano nascoste
         if passo == 6:
             self.conferma.set_active(False)
             e = {"interna": "solo rete interna", "pubblico": "IP pubblico", "proxy": "reverse proxy " + self.r["proxy"]}[self.r["esposizione"]]
@@ -283,7 +289,7 @@ def main():
 
 def foto(f, cartella):
     """Solo per le prove: valori di esempio e un'immagine per pagina."""
-    esempio = dict(ip="192.168.1.29/24", gateway="192.168.1.1", sito="famiglia.example.org", proxy="192.168.1.28", email="admin@example.org")
+    esempio = dict(ip="192.168.1.29/24", gateway="192.168.1.1", sito="family.example.org", proxy="192.168.1.28", email="admin@example.org")
     for k, v in esempio.items():
         f.campi[k].set_text(v)
     f.esposizione[1][0].set_active(True)

@@ -34,7 +34,7 @@ def rete(r):
 
 def sito(r):
     if not NOME.fullmatch(r["sito"]) or len(r["sito"]) > 253:
-        return "Dominio: scrivilo completo e in minuscolo, per esempio famiglia.example.org."
+        return "Dominio: scrivilo completo e in minuscolo, per esempio family.example.org."
     if r["esposizione"] not in ("pubblico", "proxy", "interna"):
         return "Scegli come si raggiunge il server."
     if r["esposizione"] == "proxy" and (_ip(r["proxy"]) is None or r["proxy"] == r["ip"].split("/")[0]):

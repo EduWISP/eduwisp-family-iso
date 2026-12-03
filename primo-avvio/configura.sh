@@ -13,7 +13,7 @@ leggi() { cat "$R/$1" 2>/dev/null || true; }
 dmesg -n 1 || true
 kill -s SIGRTMIN+21 1 || true
 clear 2>/dev/null || true
-echo "EduWISP famiglia, versione alpha: installazione in corso (circa 10 minuti)."
+echo "EduWISP Family, versione alpha: installazione in corso (circa 10 minuti)."
 echo "Registro: $REGISTRO"
 
 for _ in $(seq 1 30); do curl -fsS --max-time 5 -o /dev/null https://github.com && break; sleep 4; done
@@ -66,7 +66,7 @@ P
 : > "$REGISTRO"
 umask 022
 if ANSIBLE_ROLES_PATH=$BASE ANSIBLE_NOCOLOR=1 ANSIBLE_PIPELINING=1 ansible-playbook -i localhost, -c local \
-    -e ansible_python_interpreter=/usr/bin/python3 -e "@$VARS" "$BASE/primo-avvio/famiglia.yml" 2>&1 | tee "$REGISTRO" | grep --line-buffered '^TASK'; then
+    -e ansible_python_interpreter=/usr/bin/python3 -e "@$VARS" "$BASE/primo-avvio/family.yml" 2>&1 | tee "$REGISTRO" | grep --line-buffered '^TASK'; then
   find "$R" -type f -exec shred -u {} +
   rmdir "$R"
   touch "$STATO/fatto"
@@ -81,7 +81,7 @@ if ANSIBLE_ROLES_PATH=$BASE ANSIBLE_NOCOLOR=1 ANSIBLE_PIPELINING=1 ansible-playb
   IMPRONTA=$(ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub | awk '{print $2}')
   cat > /etc/issue <<F
 
-EduWISP famiglia (alpha)   https://$SITO   IP $IP
+EduWISP Family (alpha)   https://$SITO   IP $IP
 Solo dati di esempio. Certificato autofirmato: il browser avvisa e le app non si collegano.
 Codice del disco: /root/EDUWISP-CODICI.txt (copialo fuori dal server)
 

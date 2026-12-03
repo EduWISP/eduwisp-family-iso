@@ -1,5 +1,5 @@
 #!/bin/bash
-# Costruisce la ISO EduWISP famiglia. Da root, su Debian 13.
+# Costruisce la ISO EduWISP Family. Da root, su Debian 13.
 #   sudo ./costruisci.sh <cartella del ruolo ansible-eduwisp> <commit>
 # Servono: mmdebstrap squashfs-tools grub-pc-bin grub-common xorriso mtools dosfstools
 # I pacchetti arrivano da Debian: apt ne verifica le firme.
@@ -11,7 +11,7 @@ SICUREZZA=${SICUREZZA:-http://security.debian.org/debian-security}
 [ "$(id -u)" = 0 ] || { echo "Serve root." >&2; exit 1; }
 export SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-$(date +%s)}
 VERSIONE=$(date +%Y%m%d)-alpha
-OUT="$QUI/uscita/eduwisp-famiglia-$VERSIONE-amd64.iso"
+OUT="$QUI/uscita/eduwisp-family-$VERSIONE-amd64.iso"
 [ ! -e "$OUT" ] || { echo "Esiste già: $OUT" >&2; exit 1; }
 L=$(mktemp -d "$QUI/lavoro.XXXXXX"); trap 'rm -rf "${L:?}"' EXIT
 mkdir -p "$QUI/uscita" "$L/iso/live" "$L/iso/eduwisp/installa/ansible-eduwisp" "$L/iso/boot/grub"
@@ -52,11 +52,11 @@ cp "$L"/boot/initrd.img-* "$L/iso/live/initrd.img"
 echo "== ruolo e primo avvio"
 git -c safe.directory='*' -C "$RUOLO" archive "$COMMIT" | tar -x -C "$L/iso/eduwisp/installa/ansible-eduwisp"
 cp -r "$QUI/primo-avvio" "$L/iso/eduwisp/installa/"
-{ echo "EduWISP famiglia $VERSIONE"; echo "ansible-eduwisp $(git -c safe.directory='*' -C "$RUOLO" rev-parse "$COMMIT")"; } > "$L/iso/eduwisp/installa/versione"
+{ echo "EduWISP Family $VERSIONE"; echo "ansible-eduwisp $(git -c safe.directory='*' -C "$RUOLO" rev-parse "$COMMIT")"; } > "$L/iso/eduwisp/installa/versione"
 
 cp -r "$QUI/marchio/grub" "$L/iso/boot/grub/eduwisp"
 cat > "$L/iso/boot/grub/grub.cfg" <<'G'
-search --no-floppy --set=root --label EDUWISP_FAMIGLIA
+search --no-floppy --set=root --label EDUWISP_FAMILY
 if [ "$grub_platform" = pc ]; then insmod all_video; insmod gfxterm; insmod png; insmod gfxmenu; fi
 # Con Secure Boot vale solo il carattere dentro il GRUB firmato.
 if loadfont unicode || loadfont /boot/grub/fonts/unicode.pf2; then
@@ -70,11 +70,11 @@ set color_normal=light-gray/black
 set color_highlight=white/blue
 set menu_color_normal=white/black
 set menu_color_highlight=white/blue
-menuentry 'Installa EduWISP famiglia (alpha)' {
+menuentry 'Installa EduWISP Family (alpha)' {
   linux /live/vmlinuz boot=live noprompt noeject eduwisp.installatore quiet
   initrd /live/initrd.img
 }
-menuentry 'Installa EduWISP famiglia (alpha), grafica semplice' {
+menuentry 'Installa EduWISP Family (alpha), grafica semplice' {
   linux /live/vmlinuz boot=live noprompt noeject eduwisp.installatore nomodeset quiet
   initrd /live/initrd.img
 }
@@ -91,7 +91,7 @@ mcopy -i "$L/esp.img" "$L/shim/mmx64.efi.signed" ::/EFI/BOOT/mmx64.efi
 mcopy -i "$L/esp.img" "$L/x86_64-efi-signed/gcdx64.efi.signed" ::/EFI/BOOT/grubx64.efi
 
 # BIOS con GRUB, UEFI con la partizione firmata qui sopra; la ISO si può scrivere anche su USB.
-grub-mkrescue -d /usr/lib/grub/i386-pc -o "$OUT" "$L/iso" -V EDUWISP_FAMIGLIA \
+grub-mkrescue -d /usr/lib/grub/i386-pc -o "$OUT" "$L/iso" -V EDUWISP_FAMILY \
   -append_partition 2 0xef "$L/esp.img" -appended_part_as_gpt \
   -eltorito-alt-boot -e --interval:appended_partition_2:all:: -no-emul-boot 2>&1 | tail -3
 (cd "$QUI/uscita" && sha256sum "$(basename "$OUT")" > "$(basename "$OUT").sha256")
