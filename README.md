@@ -12,9 +12,14 @@ Immagine avviabile con un installatore grafico guidato: cifra il disco e install
 
 ## Installare / Install
 
-Requisiti: PC o VM a 64 bit, 2 CPU, 4 GB di RAM, **un solo disco** da 40 GB (minimo 20), Internet. In una VM servono backup, per esempio con Proxmox Backup Server; su hardware serve almeno un RAID 1. UEFI o BIOS; in UEFI disattiva Secure Boot per avviare la ISO.
+Requisiti: PC o VM a 64 bit, 2 CPU, 4 GB di RAM, **un solo disco** da 40 GB (minimo 20), Internet. In una VM servono backup, per esempio con Proxmox Backup Server; su hardware serve almeno un RAID 1. BIOS o UEFI, anche con **Secure Boot** attivo.
 
-1. Scarica la ISO dalle [release](https://github.com/EduWISP/eduwisp-family-iso/releases) e controlla l'impronta: `sha256sum -c *.sha256`.
+1. Scarica dalle [release](https://github.com/EduWISP/eduwisp-family-iso/releases) la ISO e il file `.asc`, poi verifica la **firma di EduWISP**:
+   ```bash
+   gpg --import chiave-rilasci.asc      # da questo repository
+   gpg --verify eduwisp-famiglia-*.iso.asc eduwisp-famiglia-*.iso
+   ```
+   Impronta della chiave: `4581 2A28 3534 41A7 D49E  637B E7FE 0850 F550 CB95`. La firma si mette a mano, dopo aver provato la ISO: la CI non ha la chiave.
 2. Avvia dalla ISO e rispondi: disco, rete (a mano), dominio, IP pubblico o reverse proxy, rete di amministrazione e porta SSH, amministratore.
 3. **Scrivi il codice del disco e conservalo fuori dal server:** serve a ogni avvio.
 4. Togli la ISO e riavvia. Il primo avvio installa tutto da solo in circa 10 minuti.
@@ -36,7 +41,7 @@ Poi SSH accetta solo la chiave. Tempo scaduto? Dalla console, come root: `eduwis
 ## Costruire / Build
 
 ```bash
-sudo apt install mmdebstrap squashfs-tools grub-pc-bin grub-efi-amd64-bin xorriso mtools git
+sudo apt install mmdebstrap squashfs-tools grub-pc-bin grub-common xorriso mtools dosfstools git
 git clone https://github.com/EduWISP/ansible-eduwisp
 sudo ./costruisci.sh ansible-eduwisp "$(cat RUOLO)"
 ```

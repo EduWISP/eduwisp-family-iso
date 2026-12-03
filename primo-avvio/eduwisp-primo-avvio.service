@@ -1,6 +1,6 @@
 [Unit]
 Description=EduWISP: installazione al primo avvio
-After=network-online.target
+After=network-online.target plymouth-quit-wait.service
 Wants=network-online.target
 Before=getty@tty1.service
 Conflicts=getty@tty1.service

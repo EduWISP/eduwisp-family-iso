@@ -133,10 +133,19 @@ def avvio_del_sistema(disco):
         esegui("mount", "--rbind", "/" + d, f"{T}/{d}")
         esegui("mount", "--make-rslave", f"{T}/{d}")
     dentro("ssh-keygen", "-A")
+    # Il sistema ha già driver video e tema nell'initramfs (costruisci.sh): senza, in UEFI la richiesta
+    # del codice del disco è illeggibile.
+    # Lo sfondo del menu sta in /boot, l'unica parte leggibile prima del codice.
+    os.makedirs(T + "/boot/grub", exist_ok=True)
+    esegui("cp", "-r", T + "/usr/share/eduwisp/grub", T + "/boot/grub/eduwisp")
+    scrivi("/etc/default/grub", 'GRUB_DEFAULT=0\nGRUB_TIMEOUT=3\nGRUB_DISTRIBUTOR="EduWISP famiglia"\n'
+           'GRUB_CMDLINE_LINUX_DEFAULT="quiet splash"\nGRUB_CMDLINE_LINUX=""\nGRUB_DISABLE_OS_PROBER=true\n'
+           "GRUB_GFXMODE=1024x768,auto\nGRUB_THEME=/boot/grub/eduwisp/theme.txt\n")
     dentro("update-initramfs", "-u", "-k", "all")
     dentro("grub-install", "--target=i386-pc", "--recheck", disco)
     # Percorso standard di UEFI, firmato per Secure Boot: funziona senza voci nella memoria della scheda.
-    dentro("grub-install", "--target=x86_64-efi", "--efi-directory=/boot/efi", "--removable", "--uefi-secure-boot", "--no-nvram")
+    dentro("grub-install", "--target=x86_64-efi", "--efi-directory=/boot/efi", "--removable", "--uefi-secure-boot", "--no-nvram",
+           "--bootloader-id=debian")  # il GRUB firmato cerca la configurazione in EFI/debian
     dentro("update-grub")
 
 

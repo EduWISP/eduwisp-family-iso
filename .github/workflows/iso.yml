@@ -19,7 +19,7 @@ jobs:
       - name: Strumenti
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends ca-certificates git mmdebstrap squashfs-tools grub-pc-bin grub-efi-amd64-bin grub-common xorriso mtools dosfstools
+          apt-get install -y --no-install-recommends ca-certificates git mmdebstrap squashfs-tools grub-pc-bin grub-common xorriso mtools dosfstools
       - uses: actions/checkout@v4
       - name: Ruolo al commit fissato
         run: |

@@ -1,0 +1,38 @@
+# Menu di avvio EduWISP: sfondo con il logo e voci sotto, senza bordi.
+title-text: ""
+desktop-image: "menu.png"
+desktop-color: "#0f172a"
+terminal-left: "0"
+terminal-top: "0"
+terminal-width: "100%"
+terminal-height: "100%"
++ boot_menu {
+  left = 15%
+  top = 45%
+  width = 70%
+  height = 35%
+  item_color = "#cbd5e1"
+  selected_item_color = "#ffffff"
+  item_height = 36
+  item_padding = 12
+  item_spacing = 8
+  selected_item_pixmap_style = "scelta_*.png"
+  scrollbar = false
+}
++ label {
+  id = "__timeout__"
+  left = 15%
+  top = 84%
+  width = 70%
+  align = "center"
+  color = "#94a3b8"
+  text = "Avvio automatico tra %d secondi"
+}
++ label {
+  left = 15%
+  top = 89%
+  width = 70%
+  align = "center"
+  color = "#64748b"
+  text = "Frecce per scegliere, Invio per confermare"
+}

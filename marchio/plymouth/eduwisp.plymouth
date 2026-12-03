@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=EduWISP
+Description=Avvio di EduWISP e codice del disco
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/eduwisp
+ScriptFile=/usr/share/plymouth/themes/eduwisp/eduwisp.script
