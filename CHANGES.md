@@ -3,3 +3,4 @@
 ## Non rilasciato / Unreleased
 
 - Versione alpha: installatore grafico guidato, disco cifrato con codice generato, rete manuale, reverse proxy facoltativo, installazione automatica al primo avvio. / *Alpha: guided graphical installer, encrypted disk with generated code, automatic first boot.*
+- Primo accesso SSH obbligatorio: nuova password, chiave provata, poi solo chiave; scade dopo 24 ore. / *Mandatory first SSH login: new password, tested key, then keys only; expires after 24 hours.*

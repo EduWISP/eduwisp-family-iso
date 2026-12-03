@@ -1,0 +1,10 @@
+[Unit]
+Description=EduWISP: chiude l'accesso SSH con password quando scade
+Before=ssh.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/eduwisp-start-config scadenza
+
+[Install]
+WantedBy=multi-user.target

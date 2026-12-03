@@ -1,0 +1,9 @@
+[Unit]
+Description=EduWISP: controlla la scadenza dell'accesso SSH con password
+
+[Timer]
+OnActiveSec=5min
+OnUnitActiveSec=5min
+
+[Install]
+WantedBy=timers.target

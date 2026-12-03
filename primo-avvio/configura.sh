@@ -18,13 +18,6 @@ echo "Registro: $REGISTRO"
 
 for _ in $(seq 1 30); do curl -fsS --max-time 5 -o /dev/null https://github.com && break; sleep 4; done
 
-CHIAVE=$(leggi chiave)
-mkdir -p /root/.ssh
-case "$CHIAVE" in
-  github:*) curl -fsS --max-time 20 "https://github.com/${CHIAVE#github:}.keys" > /root/.ssh/authorized_keys || echo "Chiavi GitHub non scaricate: per ora solo console." ;;
-  ?*) printf '%s\n' "$CHIAVE" > /root/.ssh/authorized_keys ;;
-esac
-
 # Certificato autofirmato: va bene per provare dal browser, le app non lo accettano.
 SITO=$(leggi sito)
 mkdir -p "$CERT"
@@ -78,11 +71,23 @@ if ANSIBLE_ROLES_PATH=$BASE ANSIBLE_NOCOLOR=1 ANSIBLE_PIPELINING=1 ansible-playb
   rmdir "$R"
   touch "$STATO/fatto"
   IP=$(hostname -I | awk '{print $1}')
+  # Primo accesso obbligatorio via SSH: si apre solo adesso, a firewall attivo.
+  install -m 0755 "$BASE/primo-avvio/eduwisp-start-config" /usr/local/sbin/eduwisp-start-config
+  install -m 0644 "$BASE"/primo-avvio/eduwisp-primo-accesso.{service,timer} /etc/systemd/system/
+  systemctl daemon-reload
+  systemctl enable eduwisp-primo-accesso.service
+  eduwisp-start-config riapri
+  PORTA=$(sshd -T | awk '$1 == "port" {print $2; exit}')
+  IMPRONTA=$(ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub | awk '{print $2}')
   cat > /etc/issue <<F
 
 EduWISP famiglia (alpha)   https://$SITO   IP $IP
 Solo dati di esempio. Certificato autofirmato: il browser avvisa e le app non si collegano.
 Codice del disco: /root/EDUWISP-CODICI.txt (copialo fuori dal server)
+
+PRIMO ACCESSO entro 24 ore, dalla rete di amministrazione:  ssh -p $PORTA root@$IP
+Impronta del server (ED25519): $IMPRONTA
+Scaduto? Entra qui come root e scrivi: eduwisp-start-config riapri
 
 F
   cat /etc/issue

@@ -1,0 +1,252 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Michele Salerno e i contributori di EduWISP
+"""Primo accesso obbligatorio: nuova password di root, chiave SSH provata, fine dell'accesso con password.
+
+Finché non è finito, SSH esegue solo questo programma (ForceCommand): niente shell, sftp o inoltri.
+  eduwisp-start-config           primo accesso, via SSH o dalla console
+  eduwisp-start-config riapri    dalla console: riapre l'accesso con password per 24 ore
+  eduwisp-start-config scadenza  usato dal timer
+"""
+
+import getpass
+import os
+import re
+import subprocess
+import sys
+import time
+
+APERTO = "/etc/ssh/sshd_config.d/10-eduwisp-primo-accesso.conf"
+STATO = "/var/lib/eduwisp-installa"
+SCADENZA = STATO + "/scadenza"
+PASSWORD_FATTA = STATO + "/password-cambiata"
+PROVATA = "/run/eduwisp-chiave-provata"
+IN_ATTESA = "/run/eduwisp-in-attesa"
+CHIAVI = "/root/.ssh/authorized_keys"
+ORE = 24
+CONFIGURAZIONE = """# Primo accesso EduWISP: si toglie da solo a fine configurazione o dopo 24 ore.
+PasswordAuthentication yes
+PermitRootLogin yes
+MaxAuthTries 6
+ExposeAuthInfo yes
+DisableForwarding yes
+ForceCommand /usr/local/sbin/eduwisp-start-config
+"""
+TIPI = ("ssh-ed25519", "ssh-rsa", "ecdsa-sha2-nistp256", "ecdsa-sha2-nistp384", "ecdsa-sha2-nistp521",
+        "sk-ssh-ed25519@openssh.com", "sk-ecdsa-sha2-nistp256@openssh.com")
+
+
+# --- logica senza effetti, provata nei test ---------------------------------------------------
+def corpo(riga):
+    """«tipo base64» di una chiave pubblica, senza commento; None se non lo è (opzioni non ammesse)."""
+    p = riga.split()
+    if len(p) >= 2 and p[0] in TIPI and re.fullmatch(r"[A-Za-z0-9+/]{40,}={0,3}", p[1]):
+        return f"{p[0]} {p[1]}"
+    return None
+
+
+def chiavi_da(testo):
+    return [c for c in map(corpo, testo.splitlines()) if c]
+
+
+def entrata_con(auth_info, autorizzate):
+    """La chiave usata per entrare (file di ExposeAuthInfo), se è tra quelle autorizzate."""
+    for riga in auth_info.splitlines():
+        if riga.startswith("publickey "):
+            c = corpo(riga[len("publickey "):])
+            if c in autorizzate:
+                return c
+    return None
+
+
+def password_debole(nuova, ripetuta, uguale_alla_vecchia):
+    if len(nuova) < 12:
+        return "Servono almeno 12 caratteri."
+    if nuova != ripetuta:
+        return "Le due password sono diverse."
+    if uguale_alla_vecchia:
+        return "È la password di prima: scegline una nuova."
+    return ""
+
+
+# --- sistema ----------------------------------------------------------------------------------
+def leggi(percorso):
+    try:
+        with open(percorso) as f:
+            return f.read()
+    except OSError:
+        return ""
+
+
+def scrivi(percorso, testo, modo=0o600):
+    """Scrittura atomica: un'interruzione non lascia file a metà."""
+    nuovo = percorso + ".nuovo"
+    fd = os.open(nuovo, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, modo)
+    with os.fdopen(fd, "w") as f:
+        f.write(testo)
+        f.flush()
+        os.fsync(f.fileno())
+    os.chmod(nuovo, modo)
+    os.replace(nuovo, percorso)
+
+
+def ricarica_ssh(aspetta=True):
+    """Senza aspettare dal servizio della scadenza: è ordinato prima di ssh e si bloccherebbero a vicenda."""
+    subprocess.run(["/usr/sbin/sshd", "-t"], check=True)
+    subprocess.run(["systemctl", *([] if aspetta else ["--no-block"]), "try-reload-or-restart", "ssh"], check=True)
+
+
+def apri():
+    os.makedirs(STATO, exist_ok=True)
+    scrivi(SCADENZA, str(int(time.time()) + ORE * 3600))
+    scrivi(APERTO, CONFIGURAZIONE, 0o644)
+    ricarica_ssh()
+    subprocess.run(["systemctl", "enable", "--now", "eduwisp-primo-accesso.timer"], check=True, capture_output=True)
+
+
+def chiudi(motivo, aspetta=True):
+    """Torna la configurazione del ruolo: solo chiavi."""
+    if os.path.exists(APERTO):
+        os.remove(APERTO)
+        ricarica_ssh(aspetta)
+        subprocess.run(["logger", "-t", "eduwisp-start-config", motivo], check=False)
+    subprocess.run(["systemctl", "--no-block", "disable", "--now", "eduwisp-primo-accesso.timer"], check=False, capture_output=True)
+
+
+def scadenza():
+    if not os.path.exists(APERTO):
+        return
+    quando = leggi(SCADENZA).strip()
+    # Scadenza mancante o illeggibile: si chiude, che è il lato sicuro.
+    if not quando.isdecimal() or time.time() >= int(quando):
+        chiudi("accesso con password scaduto", aspetta=False)
+
+
+def stessa_password(nuova):
+    """Confronto con l'attuale tramite libcrypt; la password passa su stdin."""
+    attuale = next((r.split(":")[1] for r in leggi("/etc/shadow").splitlines() if r.startswith("root:")), "")
+    p = subprocess.run(["perl", "-e", 'chomp(my $p=<STDIN>); chomp(my $h=<STDIN>); print crypt($p,$h)'],
+                       input=f"{nuova}\n{attuale}\n", text=True, capture_output=True)
+    return bool(attuale) and p.stdout == attuale
+
+
+def cambia_password():
+    print("\n1/3  Nuova password di root (serve solo dalla console; almeno 12 caratteri)")
+    while True:
+        nuova = getpass.getpass("     Nuova password: ")
+        ripetuta = getpass.getpass("     Ripeti: ")
+        errore = password_debole(nuova, ripetuta, stessa_password(nuova))
+        if not errore:
+            break
+        print("     " + errore)
+    subprocess.run(["chpasswd"], input=f"root:{nuova}\n", text=True, check=True)
+    scrivi(PASSWORD_FATTA, "")
+    print("     Fatto.")
+
+
+def chiedi_chiave():
+    print("\n2/3  Chiave SSH pubblica")
+    print("     Incolla la riga (per esempio il contenuto di ~/.ssh/id_ed25519.pub) oppure scrivi github:UTENTE")
+    while True:
+        riga = input("     Chiave: ").strip()
+        m = re.fullmatch(r"github:([A-Za-z0-9-]{1,39})", riga)
+        if m:
+            p = subprocess.run(["curl", "-fsS", "--max-time", "20", f"https://github.com/{m[1]}.keys"], capture_output=True, text=True)
+            nuove = chiavi_da(p.stdout) if p.returncode == 0 else []
+        else:
+            nuove = chiavi_da(riga)
+        if nuove:
+            break
+        print("     Nessuna chiave valida. Incolla la riga PUBBLICA (.pub), mai quella privata.")
+    os.makedirs("/root/.ssh", mode=0o700, exist_ok=True)
+    tutte = list(dict.fromkeys(chiavi_da(leggi(CHIAVI)) + nuove))
+    scrivi(CHIAVI, "\n".join(tutte) + "\n")
+    print(f"     Chiavi autorizzate: {len(tutte)}")
+
+
+def aspetta_prova():
+    porta = next((r.split()[1] for r in subprocess.run(["/usr/sbin/sshd", "-T"], capture_output=True, text=True).stdout.splitlines()
+                  if r.startswith("port ")), "22")
+    ip = os.environ.get("SSH_CONNECTION", "").split()
+    ip = ip[2] if len(ip) > 2 else subprocess.run(["hostname", "-I"], capture_output=True, text=True).stdout.split()[0]
+    if os.path.exists(PROVATA):
+        os.remove(PROVATA)
+    print("\n3/3  Prova della chiave. NON chiudere questa finestra: aprine un'altra e scrivi")
+    print(f"\n         ssh -o PasswordAuthentication=no -p {porta} root@{ip}\n")
+    print("     Aspetto… (Ctrl+C per uscire: potrai ricominciare)")
+    scrivi(IN_ATTESA, str(os.getpid()))
+    try:
+        while not os.path.exists(PROVATA):
+            time.sleep(1)
+    finally:
+        os.remove(IN_ATTESA)
+    os.remove(PROVATA)
+    print("     La chiave funziona.")
+
+
+def qualcuno_aspetta():
+    """C'è davvero una prima finestra in attesa? Un file rimasto da una sessione caduta non conta."""
+    pid = leggi(IN_ATTESA).strip()
+    return pid.isdecimal() and "eduwisp-start-config" in leggi(f"/proc/{pid}/cmdline")
+
+
+def codice_del_disco():
+    testo = leggi("/root/EDUWISP-CODICI.txt")
+    if testo and input("\nMostro il codice del disco cifrato, per copiarlo fuori dal server? [s/N] ").strip().lower() in ("s", "si", "sì"):
+        print("\n" + testo)
+
+
+def primo_accesso():
+    via_ssh = "SSH_CONNECTION" in os.environ
+    if via_ssh:
+        usata = entrata_con(leggi(os.environ.get("SSH_USER_AUTH", "")), chiavi_da(leggi(CHIAVI)))
+        if usata and os.path.exists(PASSWORD_FATTA):
+            if qualcuno_aspetta():
+                scrivi(PROVATA, usata)
+                print("Chiave riconosciuta. Torna all'altra finestra per finire.")
+                return
+            # La prima finestra è stata chiusa, o l'accesso era stato riaperto: entrare con la chiave è la prova.
+            chiudi("configurazione conclusa: ingresso con la chiave")
+            print("Chiave riconosciuta: da ora SSH accetta solo la chiave.")
+            os.execv("/bin/bash", ["-bash"])
+    if not os.path.exists(APERTO):
+        print("La configurazione è già conclusa. Dalla console, «eduwisp-start-config riapri» riapre l'accesso con password.")
+        return
+    if not sys.stdin.isatty():
+        sys.exit("Serve un terminale interattivo: usa ssh senza comandi.")
+    print("\nEduWISP — primo accesso\nTre passi, poi SSH accetterà solo la tua chiave.")
+    if os.path.exists(PASSWORD_FATTA):
+        print("\n1/3  Password di root: già cambiata.")
+    else:
+        cambia_password()
+    chiedi_chiave()
+    aspetta_prova()
+    chiudi("configurazione conclusa: accesso solo con chiave")
+    print("\nFatto: da ora SSH accetta solo la chiave.")
+    codice_del_disco()
+    if via_ssh:
+        os.execv("/bin/bash", ["-bash"])
+
+
+def main():
+    if os.geteuid():
+        sys.exit("Serve root.")
+    os.umask(0o077)
+    # Da SSH gli argomenti non contano: ForceCommand li ignora e «riapri» vale solo dalla console.
+    azione = sys.argv[1] if len(sys.argv) > 1 and "SSH_CONNECTION" not in os.environ else ""
+    if azione == "scadenza":
+        scadenza()
+    elif azione == "riapri":
+        apri()
+        print(f"Accesso SSH con password riaperto per {ORE} ore, solo dalla rete di amministrazione.")
+    elif azione:
+        sys.exit(__doc__)
+    else:
+        primo_accesso()
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (KeyboardInterrupt, EOFError):
+        sys.exit("\nInterrotto: ricollegati per continuare.")

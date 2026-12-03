@@ -149,7 +149,7 @@ def lascia_le_risposte(r, codice):
     base = "/var/lib/eduwisp-installa/risposte"
     os.makedirs(T + base, mode=0o700, exist_ok=True)
     os.chmod(T + base, 0o700)
-    for k in ("sito", "esposizione", "proxy", "amministrazione", "porta", "chiave", "email", "utente", "password"):
+    for k in ("sito", "esposizione", "proxy", "amministrazione", "porta", "email", "utente", "password"):
         scrivi(f"{base}/{k}", r[k], 0o600)
     scrivi("/root/EDUWISP-CODICI.txt", "EduWISP - codici di questo server\n\n"
            f"Disco cifrato (serve a ogni avvio): {codice}\n\n"

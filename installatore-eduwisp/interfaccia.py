@@ -152,14 +152,16 @@ class Installatore(Gtk.Window):
     def accesso(self, b):
         self.campo(b, "amministrazione", "Rete di amministrazione", aiuto="Solo da qui si entra in SSH come root")
         self.campo(b, "porta", "Porta SSH", "22")
-        self.campo(b, "chiave", "Chiave SSH (facoltativa)", aiuto="github:UTENTE usa le chiavi pubbliche di quell'utente GitHub; oppure scrivi una chiave pubblica. Con la password non si entra: vuoto significa solo console.")
+        b.add(etichetta("Dopo l'installazione entra dal tuo PC con ssh root@IP e la password di root che scegli nella prossima pagina. "
+                        "Uno script ti farà cambiare la password e mettere la tua chiave SSH, poi spegnerà l'accesso con password. "
+                        "Hai 24 ore; dopo si riapre solo dalla console.", "avviso"))
 
     def amministratore(self, b):
         self.campo(b, "email", "Email")
         self.campo(b, "utente", "Nome utente EduWISP", "admin")
         self.campo(b, "password", "Password EduWISP (almeno 12 caratteri)", segreto=True)
         self.campo(b, "password2", "Ripeti la password EduWISP", segreto=True)
-        self.campo(b, "root", "Password di root, per la console (diversa dall'altra)", segreto=True)
+        self.campo(b, "root", "Password di root, per il primo accesso (diversa dall'altra)", segreto=True)
         self.campo(b, "root2", "Ripeti la password di root", segreto=True)
 
     def riepilogo(self, b):
@@ -202,8 +204,7 @@ class Installatore(Gtk.Window):
             e = {"interna": "solo rete interna", "pubblico": "IP pubblico", "proxy": "reverse proxy " + self.r["proxy"]}[self.r["esposizione"]]
             self.testo_riepilogo.set_text(
                 f"Disco da cancellare: {self.r['disco']}\n\nIndirizzo: {self.r['ip']}   Gateway: {self.r['gateway']}\nDNS: {self.r['dns']}\n\n"
-                f"Sito: https://{self.r['sito']}   ({e})\n\nSSH: porta {self.r['porta']}, da {self.r['amministrazione']}, "
-                f"{'con chiave' if self.r['chiave'].strip() else 'solo console'}\n\nAmministratore: {self.r['utente']} ({self.r['email']})\n")
+                f"Sito: https://{self.r['sito']}   ({e})\n\nSSH: porta {self.r['porta']}, da {self.r['amministrazione']}\n\nAmministratore: {self.r['utente']} ({self.r['email']})\n")
         self.pagine.set_visible_child_name(str(passo))
         # Si può fare tutto da tastiera: il cursore parte dal primo campo della pagina.
         primo = {2: "ip", 3: "sito", 4: "amministrazione", 5: "email", 8: "verifica"}.get(passo)

@@ -15,11 +15,23 @@ Immagine avviabile con un installatore grafico guidato: cifra il disco e install
 Requisiti: PC o VM a 64 bit, 2 CPU, 4 GB di RAM, **un solo disco** da 40 GB (minimo 20), Internet. In una VM servono backup, per esempio con Proxmox Backup Server; su hardware serve almeno un RAID 1. UEFI o BIOS; in UEFI disattiva Secure Boot per avviare la ISO.
 
 1. Scarica la ISO dalle [release](https://github.com/EduWISP/eduwisp-family-iso/releases) e controlla l'impronta: `sha256sum -c *.sha256`.
-2. Avvia dalla ISO e rispondi: disco, rete (a mano), dominio, IP pubblico o reverse proxy, accesso SSH, amministratore.
+2. Avvia dalla ISO e rispondi: disco, rete (a mano), dominio, IP pubblico o reverse proxy, rete di amministrazione e porta SSH, amministratore.
 3. **Scrivi il codice del disco e conservalo fuori dal server:** serve a ogni avvio.
 4. Togli la ISO e riavvia. Il primo avvio installa tutto da solo in circa 10 minuti.
 
 Il certificato iniziale è autofirmato: il browser avvisa e **le app non si collegano** finché non ne metti uno valido in `/etc/ssl/eduwisp/` (`sito.pem` e `sito.key`).
+
+## Primo accesso / First login
+
+Entro **24 ore**, da un PC della rete di amministrazione: `ssh root@IP`, con la password di root scelta nell'installatore. Confronta l'impronta con quella sulla console. Parte `eduwisp-start-config`, che non dà una shell finché non hai:
+
+1. scelto una nuova password di root;
+2. aggiunto la tua chiave SSH pubblica (incollata, oppure `github:UTENTE`);
+3. **provato la chiave** da una seconda finestra.
+
+Poi SSH accetta solo la chiave. Tempo scaduto? Dalla console, come root: `eduwisp-start-config riapri`. Non esiste una password uguale per tutti i server.
+
+🇬🇧 *Within 24 hours, from the admin network, log in with the root password chosen in the installer. A mandatory script makes you change it, add and test your SSH key, then turns password login off. There is no shared default password.*
 
 ## Costruire / Build
 
@@ -38,7 +50,7 @@ I pacchetti arrivano da Debian e apt ne verifica le firme. `RUOLO` fissa il comm
 | `installatore-eduwisp/interfaccia.py` | Schermate (GTK 3) |
 | `installatore-eduwisp/risposte.py` | Controllo delle risposte, con test |
 | `installatore-eduwisp/motore.py` | Cifratura (LUKS2 e LVM), copia del sistema, avvio. Si rifiuta di partire fuori dalla ISO |
-| `primo-avvio/` | Applica il ruolo e poi distrugge le risposte |
+| `primo-avvio/` | Applica il ruolo, distrugge le risposte e prepara il primo accesso (`eduwisp-start-config`) |
 
 ## Licenza / License
 

@@ -6,10 +6,6 @@ import ipaddress
 import re
 
 NOME = re.compile(r"([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}")
-CHIAVE = re.compile(
-    r"(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp256|sk-ssh-ed25519@openssh\.com) [A-Za-z0-9+/=]+( .*)?"
-)
-
 
 def _ip(testo):
     try:
@@ -55,9 +51,6 @@ def accesso(r):
         return "Rete di amministrazione: per esempio 192.168.1.0/24."
     if not r["porta"].isdecimal() or not 1 <= int(r["porta"]) <= 65535 or int(r["porta"]) in (80, 443, 8443):
         return "Porta SSH: un numero da 1 a 65535, diverso da 80, 443 e 8443."
-    c = r["chiave"].strip()
-    if c and not re.fullmatch(r"github:[A-Za-z0-9-]{1,39}", c) and not CHIAVE.fullmatch(c):
-        return "Chiave SSH: github:UTENTE, una chiave pubblica completa, oppure vuoto."
     return ""
 
 
