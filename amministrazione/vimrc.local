@@ -1,0 +1,7 @@
+" EduWISP Family
+syntax on
+set background=dark
+colorscheme desert
+set showcmd showmatch incsearch ignorecase smartcase
+" Riapre il file dove lo si era lasciato.
+autocmd BufReadPost * if line("'\"") > 1 && line("'\"") <= line("$") | exe "normal! g'\"" | endif

@@ -1,0 +1,8 @@
+#!/bin/bash
+# Aggiorna il sistema (gli aggiornamenti di sicurezza arrivano comunque da soli ogni notte).
+set -e
+[ "$(id -u)" = 0 ] || { echo "Serve root." >&2; exit 1; }
+apt-get update
+apt-get -y dist-upgrade
+apt-get -y autoremove --purge
+[ -e /run/reboot-required ] && echo "Serve un riavvio: systemctl reboot" || true

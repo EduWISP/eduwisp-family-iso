@@ -69,6 +69,10 @@ v = {
     "eduwisp_admin_user": leggi("utente"),
     "eduwisp_admin_email": leggi("email"),
     "eduwisp_admin_password": leggi("password"),
+    # Il server family non distribuisce il DPC né l'app Studente: sono della scuola.
+    "eduwisp_android_dpc_apk": "",
+    "eduwisp_android_student_app_apk": "",
+    "eduwisp_android_dpc": {"component_name": "", "download_url": "", "signature_checksum": ""},
 }
 if leggi("esposizione") == "proxy":
     v["eduwisp_proxy_addresses"] = [leggi("proxy")]

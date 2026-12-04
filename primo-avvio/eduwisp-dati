@@ -70,10 +70,13 @@ if [ ! -e /dev/mapper/eduwisp_dati ]; then
   fi
 fi
 
-mountpoint -q "$DATI" || mount -o nodev,nosuid /dev/mapper/eduwisp_dati "$DATI"
+# Le cartelle sotto i punti di montaggio restano immutabili: con i dati chiusi nessuno
+# (nemmeno un servizio partito per errore) può scriverci in chiaro.
+blocca() { mkdir -p "$1"; chattr +i "$1" 2>/dev/null || true; }
+mountpoint -q "$DATI" || { blocca "$DATI"; mount -o nodev,nosuid /dev/mapper/eduwisp_dati "$DATI"; }
 for c in $CARTELLE; do
-  mkdir -p "/$c"
-  mountpoint -q "/$c" || mount --bind "$DATI/$c" "/$c"
+  mkdir -p "$DATI/$c"
+  mountpoint -q "/$c" || { blocca "/$c"; mount --bind "$DATI/$c" "/$c"; }
 done
 systemctl restart systemd-journald
 journalctl --flush

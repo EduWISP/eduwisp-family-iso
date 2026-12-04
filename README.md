@@ -34,6 +34,10 @@ Requisiti: PC o VM a 64 bit, 2 CPU, 4 GB di RAM, **un solo disco** da 40 GB (min
 
 Se l'apertura automatica non riesce, i servizi di EduWISP non partono e i dati restano chiusi finché non scrivi `eduwisp-dati` con il codice. Si cambia modo con `eduwisp-dati collega tpm`, `eduwisp-dati collega http://IP:porta` o `eduwisp-dati scollega`. Chi amministra l'host mentre la VM è accesa può comunque arrivare ai dati.
 
+Con i dati chiusi le cartelle dove si montano sono **immutabili** (`chattr +i`): nessun servizio, nemmeno partito per errore, può scriverci dati in chiaro.
+
+**Per chi amministra:** all'accesso compaiono il logo, il riepilogo del server (nome, IP, disco di sistema e disco dei dati) e lo stato dei dati. Ci sono prompt colorato (root in rosso), cronologia lunga con data e ora, vim, screen, htop, strumenti di rete e `up2date` per aggiornare tutto. Nessun compilatore o strumento di sviluppo. I file stanno in [`amministrazione/`](amministrazione).
+
 Il certificato iniziale è autofirmato: il browser avvisa e **le app non si collegano** finché non ne metti uno valido in `/etc/ssl/eduwisp/` (`sito.pem` e `sito.key`).
 
 ## Primo accesso / First login
@@ -64,6 +68,7 @@ I pacchetti arrivano da Debian e apt ne verifica le firme. `RUOLO` fissa il comm
 |---|---|
 | `installatore-eduwisp/interfaccia.py` | Schermate (GTK 3) |
 | `installatore-eduwisp/risposte.py` | Controllo delle risposte, con test |
+| `amministrazione/` | Logo e riepilogo all'accesso, prompt, vim, screen, `up2date` |
 | `installatore-eduwisp/motore.py` | Partizioni, dati cifrati (LUKS2) con apertura dal TPM o da Tang, copia del sistema, avvio. Si rifiuta di partire fuori dalla ISO |
 | `primo-avvio/` | Applica il ruolo, distrugge le risposte e prepara il primo accesso (`eduwisp-start-config`) |
 
