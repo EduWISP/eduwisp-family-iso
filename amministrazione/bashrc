@@ -28,6 +28,11 @@ fi
 if shopt -q login_shell && [ -z "${STY:-}" ] && [ -t 1 ]; then
   command -v fastfetch >/dev/null && fastfetch --config /etc/fastfetch/eduwisp.jsonc 2>/dev/null
   [ -r /etc/issue.d/eduwisp-dati.issue ] && sed '/^$/d' /etc/issue.d/eduwisp-dati.issue
-  echo "Comandi: eduwisp-dati (dati cifrati), up2date (aggiornamenti), eduwisp-backup (backup)"
+  _comandi=""
+  for _c in "eduwisp-dati:dati cifrati" "eduwisp-backup-server:server autorizzati" "eduwisp-backup:backup" "up2date:aggiornamenti" "eduwisp-gestione:pannello"; do
+    command -v "${_c%%:*}" >/dev/null && _comandi="$_comandi, ${_c%%:*} (${_c#*:})"
+  done
+  echo "Comandi: ${_comandi#, }"
+  unset _c _comandi
   echo
 fi
