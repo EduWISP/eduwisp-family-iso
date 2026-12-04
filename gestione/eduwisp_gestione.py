@@ -47,8 +47,11 @@ SESSIONE_MASSIMA = 8 * 3600
 TENTATIVI = 5
 FINESTRA_TENTATIVI = 10 * 60
 CORPO_MASSIMO = 4096
+# I servizi che non esistono su questo server (family o backup) non compaiono.
 SERVIZI = ["eduwisp-dati", "eduwisp", "eduwisp-worker", "eduwisp-beat", "nginx", "postgresql", "valkey-server",
-           "suricata", "fail2ban", "nftables", "monit", "ssh", "eduwisp-gestione"]
+           "suricata", "fail2ban", "nftables", "monit", "auditd", "ssh", "eduwisp-gestione"]
+ARCHIVI = "/srv/borg"
+SERVER_AUTORIZZATI = "/etc/eduwisp-backup/server.json"
 INTESTAZIONI = {
     "Content-Security-Policy": "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; "
                                "frame-ancestors 'none'; base-uri 'none'",
@@ -296,9 +299,22 @@ class Aggiornamenti:
 aggiornamenti = Aggiornamenti()
 
 
+def archivi():
+    """Server di backup: quali server EduWISP possono scrivere qui (elenco pubblico, senza segreti)."""
+    if not os.path.exists(SERVER_AUTORIZZATI) and not os.path.isdir(ARCHIVI):
+        return None
+    try:
+        elenco = json.loads(leggi(SERVER_AUTORIZZATI, "[]") or "[]")
+    except ValueError:
+        elenco = []
+    return {"montato": montato(ARCHIVI), "server": [{"nome": str(x.get("name", "")), "indirizzo": str(x.get("address", "")),
+                                                     "quota": str(x.get("quota", ""))} for x in elenco if isinstance(x, dict)]}
+
+
 def stato(conf):
     totale, disponibile = memoria()
     uptime = float((leggi("/proc/uptime", "0").split() or ["0"])[0])
+    cifrati = os.path.exists("/etc/eduwisp-dati.conf")
     dati_aperti = montato("/srv/dati")
     nota_dati = " ".join(r.strip() for r in leggi("/etc/issue.d/eduwisp-dati.issue").splitlines() if r.strip())
     return {
@@ -312,12 +328,16 @@ def stato(conf):
         "memoria": (totale - disponibile, totale),
         "secure_boot": secure_boot(),
         "tpm": "presente" if leggi("/sys/class/tpm/tpm0/tpm_version_major").strip() == "2" else "assente",
+        "cifrati": cifrati,
         "dati_aperti": dati_aperti,
         "nota_dati": nota_dati,
-        "dischi": [d for d in (disco("/"), disco("/srv/dati") if dati_aperti else None) if d],
+        "dischi": [d for d in (disco("/"), disco("/srv/dati") if dati_aperti else None,
+                               disco(ARCHIVI) if montato(ARCHIVI) else None) if d],
+        "archivi": archivi(),
         "servizi": servizi(),
         "falliti": falliti(),
         "backup": backup(),
+        "con_sito": bool(conf.get("sito")),
         "certificato": certificato(conf.get("sito", "")),
         "aggiornamenti": aggiornamenti(),
     }
@@ -376,6 +396,9 @@ AVVIO = {"enabled": "parte all'avvio", "disabled": "manuale", "static": "su rich
          "enabled-runtime": "parte all'avvio", "indirect": "su richiesta", "generated": "automatico", "alias": "alias"}
 
 
+NOMI_DISCHI = {"/": "Sistema", "/srv/dati": "Dati cifrati", ARCHIVI: "Archivi"}
+
+
 def badge(buono, testo, avviso=False):
     classe = "ok" if buono else ("attenzione" if avviso else "male")
     return f'<span class="badge {classe}">{e(testo)}</span>'
@@ -387,7 +410,7 @@ def pagina_stato(s, utente):
         f"<tr><td>{e(v['nome'])}</td><td>{badge(v['attivo'] == 'active', 'attivo' if v['attivo'] == 'active' else v['attivo'], v['attivo'] in ('activating', 'inactive') and v['nome'] == 'eduwisp-dati')}</td>"
         f"<td>{e(AVVIO.get(v['abilitato'], v['abilitato']))}</td></tr>" for v in s["servizi"])
     dischi = "".join(
-        f"<tr><td>{e('Sistema' if d['punto'] == '/' else 'Dati cifrati')} <code>{e(d['punto'])}</code></td>"
+        f"<tr><td>{e(NOMI_DISCHI.get(d['punto'], d['punto']))} <code>{e(d['punto'])}</code></td>"
         f"<td>{dimensione(d['usato'])} di {dimensione(d['totale'])}</td>"
         f"<td>{badge(d['libero'] > d['totale'] * 0.15, dimensione(d['libero']) + ' liberi', d['libero'] > d['totale'] * 0.05)}</td></tr>"
         for d in s["dischi"])
@@ -419,11 +442,23 @@ def pagina_stato(s, utente):
                  + (f"<p>{badge(False, 'serve un riavvio', True)}</p>" if a["riavvio"] else ""))
     falliti = ("<p>" + badge(True, "nessuno") + "</p>") if not s["falliti"] else \
         "<ul>" + "".join(f"<li>{badge(False, f)}</li>" for f in s["falliti"]) + "</ul>"
+    sezione_dati = ""
+    if s.get("cifrati", True):
+        sezione_dati = (f"<section><h2>Dati cifrati</h2><p>{badge(s['dati_aperti'], 'aperti' if s['dati_aperti'] else 'CHIUSI')}</p>"
+                        f"<p>{e(s['nota_dati'])}</p>"
+                        + ("" if s["dati_aperti"] else "<p>Per aprirli: <code>eduwisp-dati</code> via SSH, con il codice dei dati.</p>")
+                        + "</section>")
+    sezione_archivi = ""
+    a_ = s.get("archivi")
+    if a_ is not None:
+        righe = "".join(f"<tr><td>{e(x['nome'])}</td><td><code>{e(x['indirizzo'])}</code></td><td>{e(x['quota'])}</td></tr>"
+                        for x in a_["server"]) or "<tr><td>Nessun server autorizzato: <code>eduwisp-backup-server aggiungi</code></td></tr>"
+        sezione_archivi = (f"<section><h2>Archivi</h2><p>{badge(a_['montato'], 'disco degli archivi montato' if a_['montato'] else 'disco degli archivi NON montato')}</p>"
+                           f"<table>{righe}</table><p class=\"nota\">Gli archivi sono cifrati dai server: qui non si possono leggere.</p></section>")
     corpo = f"""<h1>{e(s['nome'])}</h1>
 <p class="sotto">{e(' · '.join(s['indirizzi']) or 'indirizzi non leggibili')} · <a href="/">Aggiorna</a></p>
 <div class="griglia">
-<section><h2>Dati cifrati</h2><p>{badge(s['dati_aperti'], 'aperti' if s['dati_aperti'] else 'CHIUSI')}</p><p>{e(s['nota_dati'])}</p>
-{'' if s['dati_aperti'] else '<p>Per aprirli: <code>eduwisp-dati</code> via SSH, con il codice dei dati.</p>'}</section>
+{sezione_dati}
 <section><h2>Sistema</h2><table>
 <tr><td>Sistema</td><td>{e(s['sistema'])}</td></tr><tr><td>Kernel</td><td>{e(s['kernel'])}</td></tr>
 <tr><td>Acceso da</td><td>{e(s['acceso_da'])}</td></tr><tr><td>Carico</td><td>{e(s['carico'])}</td></tr>
@@ -431,8 +466,8 @@ def pagina_stato(s, utente):
 <tr><td>Secure Boot</td><td>{badge(s['secure_boot'] == 'attivo', s['secure_boot'], True)}</td></tr>
 <tr><td>TPM 2.0</td><td>{e(s['tpm'])}</td></tr></table></section>
 <section><h2>Dischi</h2><table>{dischi}</table></section>
-<section><h2>Backup</h2>{testo_backup}</section>
-<section><h2>Certificato del sito</h2>{testo_cert}</section>
+{sezione_archivi}{'' if b is None else f'<section><h2>Backup</h2>{testo_backup}</section>'}
+{'' if not s.get('con_sito', True) else f'<section><h2>Certificato del sito</h2>{testo_cert}</section>'}
 <section><h2>Aggiornamenti</h2>{testo_agg}</section>
 <section><h2>Servizi</h2><table>{righe_servizi}</table></section>
 <section><h2>Unità con errori</h2>{falliti}</section>

@@ -208,3 +208,15 @@ def test_percorso_completo(dal_vivo):
     codice, _, testo = chiedi(porta, "GET", "/", cookie=sessione)
     assert codice == 200 and "Dati cifrati" in testo and "sola lettura" in testo
     assert chiedi(porta, "GET", "/../etc/passwd", cookie=sessione)[0] == 404
+
+
+def test_pagina_del_server_di_backup():
+    stato = {"nome": "backup", "indirizzi": ["10.0.0.30"], "sistema": "", "kernel": "", "acceso_da": "", "carico": "",
+             "memoria": (0, 1), "secure_boot": "attivo", "tpm": "assente", "cifrati": False, "dati_aperti": False, "nota_dati": "",
+             "dischi": [{"punto": "/srv/borg", "totale": 100, "usato": 10, "libero": 90}], "servizi": [], "falliti": [],
+             "backup": None, "con_sito": False, "certificato": None,
+             "archivi": {"montato": True, "server": [{"nome": "family.example.org", "indirizzo": "10.0.0.29", "quota": "30G"}]},
+             "aggiornamenti": {"totale": 0, "sicurezza": 0, "riavvio": False}}
+    testo = G.pagina_stato(stato, "admin")
+    assert "Archivi" in testo and "family.example.org" in testo
+    assert "Dati cifrati" not in testo and "Certificato del sito" not in testo and "<h2>Backup</h2>" not in testo
