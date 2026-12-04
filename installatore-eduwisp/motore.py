@@ -224,6 +224,8 @@ def servizi(r, codice, sblocco):
     for s in SERVIZI:
         scrivi(f"/etc/systemd/system/{s}.service.d/10-eduwisp-dati.conf", "[Unit]\nConditionPathIsMountPoint=/srv/dati\n")
     dentro("systemctl", "enable", "eduwisp-dati.service", "eduwisp-primo-avvio.service")
+    # Pannello di gestione (ADR-0033): utente admin con la password di root, da cambiare al primo accesso.
+    dentro("/usr/local/sbin/eduwisp-gestione", "utente", "iniziale", "admin", ingresso=r["root"] + "\n")
     base = "/var/lib/eduwisp-installa/risposte"
     os.makedirs(T + base, mode=0o700, exist_ok=True)
     for k in ("sito", "esposizione", "proxy", "amministrazione", "porta", "apertura", "tang", "email", "utente", "password"):

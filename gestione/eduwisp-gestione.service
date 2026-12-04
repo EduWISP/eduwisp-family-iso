@@ -1,0 +1,43 @@
+[Unit]
+Description=EduWISP: pannello web di gestione (ADR-0033), solo dalla rete di gestione
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/etc/eduwisp-gestione/conf.json
+
+[Service]
+Type=simple
+User=eduwisp-gestione
+Group=eduwisp-gestione
+ExecStart=/usr/bin/python3 -I /usr/lib/eduwisp-gestione/eduwisp_gestione.py serve
+Restart=on-failure
+RestartSec=5
+# Il pannello legge lo stato del server; scrive solo i propri utenti.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/etc/eduwisp-gestione
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+# AF_NETLINK solo per leggere gli indirizzi del server (hostname -I).
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

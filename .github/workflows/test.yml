@@ -14,6 +14,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: pip install pytest
-      - run: python -m pytest -q installatore-eduwisp/tests
-      - run: python -m compileall -q installatore-eduwisp
-      - run: shellcheck -S warning costruisci.sh primo-avvio/configura.sh installatore-eduwisp/avvia.sh
+      - run: python -m pytest -q installatore-eduwisp/tests gestione/tests
+      - run: python -m compileall -q installatore-eduwisp gestione
+      - run: shellcheck -S warning costruisci.sh primo-avvio/configura.sh installatore-eduwisp/avvia.sh gestione/installa.sh amministrazione/installa.sh

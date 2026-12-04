@@ -219,6 +219,8 @@ class Installatore(Gtk.Window):
         self.etichetta_codice.get_style_context().add_class("codice")
         b.add(self.etichetta_codice)
         b.add(etichetta("Una copia è in /root/EDUWISP-CODICI.txt, dentro la parte cifrata.", "spiega"))
+        self.pannello = etichetta("", "spiega")
+        b.add(self.pannello)
         self.errore_sblocco = etichetta("", "errore")
         b.add(self.errore_sblocco)
         self.campo(b, "verifica", "Per controllo, scrivi gli ultimi 5 caratteri")
@@ -301,6 +303,8 @@ class Installatore(Gtk.Window):
             return
         self.codice = ultimo["codice"]
         self.etichetta_codice.set_text(self.codice)
+        self.pannello.set_text(f"Pannello di gestione, dopo il primo avvio: https://{self.r['ip'].split('/')[0]}:9443 , utente admin "
+                               "con la password di root scelta qui. Al primo accesso la cambi e colleghi l'app di autenticazione.")
         s = ultimo.get("sblocco", "")
         if s.startswith("non riuscito"):
             comando = "tpm" if self.r["apertura"] == "tpm" else self.r["tang"]

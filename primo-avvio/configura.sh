@@ -35,6 +35,7 @@ esac
 
 # Certificato autofirmato: va bene per provare dal browser, le app non lo accettano.
 SITO=$(leggi sito)
+AMMINISTRAZIONE=$(leggi amministrazione)  # serve anche dopo, quando le risposte sono già cancellate
 mkdir -p "$CERT"
 if [ ! -s "$CERT/sito.key" ]; then
   openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 365 \
@@ -64,6 +65,8 @@ v = {
     "eduwisp_ssh_port": int(leggi("porta")),
     "eduwisp_ssh_allow_users": ["root"],
     "eduwisp_ssh_admin_only": True,
+    # Pannello web di gestione (ADR-0033): solo dalla rete di amministrazione.
+    "eduwisp_admin_only_ports": [9443],
     "eduwisp_tls_certificate": cert + "/sito.pem",
     "eduwisp_tls_certificate_key": cert + "/sito.key",
     "eduwisp_admin_user": leggi("utente"),
@@ -96,6 +99,12 @@ if ANSIBLE_ROLES_PATH=$BASE ANSIBLE_NOCOLOR=1 ANSIBLE_PIPELINING=1 ansible-playb
   systemctl daemon-reload
   systemctl enable eduwisp-primo-accesso.service
   eduwisp-start-config riapri
+  # Pannello web di gestione (ADR-0033): stesse reti di SSH, certificato proprio.
+  python3 -c 'import json, sys; print(json.dumps({"porta": 9443, "reti": [sys.argv[1]], "nome": sys.argv[2], "sito": sys.argv[2]}))' \
+    "$AMMINISTRAZIONE" "$SITO" > /etc/eduwisp-gestione/conf.json
+  chmod 0644 /etc/eduwisp-gestione/conf.json
+  PANNELLO=$(eduwisp-gestione certificato)
+  systemctl enable --now eduwisp-gestione.service
   PORTA=$(sshd -T | awk '$1 == "port" {print $2; exit}')
   IMPRONTA=$(ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub | awk '{print $2}')
   # Istruzioni del primo accesso: le toglie eduwisp-start-config quando è concluso.
@@ -112,6 +121,8 @@ EduWISP Family (alpha)   https://$SITO   IP $IP
 Solo dati di esempio. Certificato autofirmato: il browser avvisa e le app non si collegano.
 Codice dei dati: /root/EDUWISP-CODICI.txt (copialo fuori dal server)
 Apertura dei dati all'avvio: $SBLOCCO
+Pannello di gestione: https://$IP:9443  (utente admin, la password di root scelta nell'installatore)
+Impronta del pannello (SHA-256): $PANNELLO
 
 F
   cat /etc/issue

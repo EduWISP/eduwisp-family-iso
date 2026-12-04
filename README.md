@@ -36,6 +36,8 @@ Se l'apertura automatica non riesce, i servizi di EduWISP non partono e i dati r
 
 Con i dati chiusi le cartelle dove si montano sono **immutabili** (`chattr +i`): nessun servizio, nemmeno partito per errore, può scriverci dati in chiaro.
 
+**Pannello web di gestione** ([ADR-0033](https://github.com/EduWISP/docs/blob/main/docs/decisioni/0033-pannello-web-di-gestione.md)): `https://IP:9443`, raggiungibile **solo dalla rete di amministrazione** (firewall più controllo nel programma). Per ora è in sola lettura: dati cifrati, sistema, dischi, backup, certificato, aggiornamenti e servizi. Si entra con l'utente `admin` e la password di root scelta nell'installatore. Al primo accesso il pannello obbliga a sceglierne una nuova e a collegare un'app di autenticazione (TOTP). Altri utenti: `eduwisp-gestione utente aggiungi NOME`. L'impronta del certificato del pannello compare sulla console.
+
 **Per chi amministra:** all'accesso compaiono il logo, il riepilogo del server (nome, IP, disco di sistema e disco dei dati) e lo stato dei dati. Ci sono prompt colorato (root in rosso), cronologia lunga con data e ora, vim, screen, htop, strumenti di rete e `up2date` per aggiornare tutto. Nessun compilatore o strumento di sviluppo. I file stanno in [`amministrazione/`](amministrazione).
 
 Il certificato iniziale è autofirmato: il browser avvisa e **le app non si collegano** finché non ne metti uno valido in `/etc/ssl/eduwisp/` (`sito.pem` e `sito.key`).
@@ -68,6 +70,7 @@ I pacchetti arrivano da Debian e apt ne verifica le firme. `RUOLO` fissa il comm
 |---|---|
 | `installatore-eduwisp/interfaccia.py` | Schermate (GTK 3) |
 | `installatore-eduwisp/risposte.py` | Controllo delle risposte, con test |
+| `gestione/` | Pannello web di gestione (ADR-0033): un solo file Python, senza dipendenze esterne |
 | `amministrazione/` | Logo e riepilogo all'accesso, prompt, vim, screen, `up2date` |
 | `installatore-eduwisp/motore.py` | Partizioni, dati cifrati (LUKS2) con apertura dal TPM o da Tang, copia del sistema, avvio. Si rifiuta di partire fuori dalla ISO |
 | `primo-avvio/` | Applica il ruolo, distrugge le risposte e prepara il primo accesso (`eduwisp-start-config`) |

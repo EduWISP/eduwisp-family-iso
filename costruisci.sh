@@ -20,12 +20,13 @@ FONTI=("deb $SPECCHIO trixie main non-free-firmware" "deb $SPECCHIO trixie-updat
 COMUNI=linux-image-amd64,systemd-sysv,dbus,udev,kmod,iproute2,ifupdown,locales,console-setup,keyboard-configuration,cryptsetup,lvm2,ca-certificates
 
 # Per chi amministra: niente compilatori né strumenti che servono solo a chi sviluppa.
-AMMINISTRAZIONE=bash-completion,fastfetch,htop,screen,vim,less,wget,whois,iputils-ping,bind9-dnsutils,traceroute,tree,ncdu
+AMMINISTRAZIONE=bash-completion,fastfetch,htop,screen,vim,less,wget,whois,iputils-ping,bind9-dnsutils,traceroute,tree,ncdu,qrencode
 
 echo "== sistema da installare"
 mmdebstrap --variant=important --components=main,non-free-firmware \
   --include="$COMUNI,systemd-cryptsetup,openssh-server,grub-pc-bin,grub-efi-amd64-bin,grub-efi-amd64-signed,shim-signed,grub2-common,ansible,git,python3-venv,curl,openssl,sudo,qemu-guest-agent,systemd-timesyncd,nano,plymouth,plymouth-label,clevis,clevis-luks,clevis-tpm2,tpm2-tools,fontconfig-config,fonts-dejavu-core,zstd,$AMMINISTRAZIONE" \
   --customize-hook="'$QUI/amministrazione/installa.sh' \"\$1\"" \
+  --customize-hook="'$QUI/gestione/installa.sh' \"\$1\"" \
   --customize-hook='mkdir -p "$1/usr/share/plymouth/themes/eduwisp" "$1/usr/share/eduwisp"' \
   --customize-hook="sync-in '$QUI/marchio/plymouth' /usr/share/plymouth/themes/eduwisp" \
   --customize-hook="copy-in '$QUI/marchio/grub' /usr/share/eduwisp" \
