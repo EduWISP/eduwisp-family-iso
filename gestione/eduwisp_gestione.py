@@ -630,14 +630,14 @@ class Richiesta(http.server.BaseHTTPRequestHandler):
             return self.rispondi(200, leggi(os.path.join(QUI, "stile.css")), "text/css; charset=utf-8")
         if percorso == "/logo.svg":
             return self.rispondi(200, leggi(os.path.join(QUI, "logo.svg")), "image/svg+xml")
-        s = self.pannello.sessione(cookie(self.headers.get("Cookie"), "__Host-gestione"))
+        s = self.pannello.sessione(cookie(self.headers.get("Cookie"), "eduwisp-gestione"))
         if percorso == "/accesso":
             if s:
                 return self.vai("/")
             csrf = secrets.token_urlsafe(24)
             fatto = "Fatto. Entra con la nuova password e il codice dell'app." if "fatto" in urllib.parse.urlsplit(self.path).query else ""
             return self.rispondi(200, self.con_csrf(pagina_accesso(messaggio=fatto), csrf),
-                                 extra=[("Set-Cookie", f"__Host-csrf={csrf}; Path=/; Secure; HttpOnly; SameSite=Strict")])
+                                 extra=[("Set-Cookie", f"eduwisp-csrf={csrf}; Path=/; Secure; HttpOnly; SameSite=Strict")])
         if s and s.get("completa"):
             if percorso == "/qr.svg":
                 conf = self.pannello.conf
@@ -682,7 +682,7 @@ class Richiesta(http.server.BaseHTTPRequestHandler):
             self.close_connection = True
             return self.rispondi(400, "Richiesta non valida.", "text/plain; charset=utf-8")
         if percorso == "/accesso":
-            atteso = cookie(self.headers.get("Cookie"), "__Host-csrf")
+            atteso = cookie(self.headers.get("Cookie"), "eduwisp-csrf")
             if not atteso or not hmac.compare_digest(atteso, dati.get("csrf", "")):
                 return self.vai("/accesso")
             token, errore = self.pannello.accedi(dati.get("utente", "").strip(), dati.get("password", ""),
@@ -690,25 +690,25 @@ class Richiesta(http.server.BaseHTTPRequestHandler):
             if not token:
                 csrf = secrets.token_urlsafe(24)
                 return self.rispondi(200, self.con_csrf(pagina_accesso(errore), csrf),
-                                     extra=[("Set-Cookie", f"__Host-csrf={csrf}; Path=/; Secure; HttpOnly; SameSite=Strict")])
-            return self.vai("/", extra=[("Set-Cookie", f"__Host-gestione={token}; Path=/; Secure; HttpOnly; SameSite=Strict"),
-                                        ("Set-Cookie", "__Host-csrf=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0")])
+                                     extra=[("Set-Cookie", f"eduwisp-csrf={csrf}; Path=/; Secure; HttpOnly; SameSite=Strict")])
+            return self.vai("/", extra=[("Set-Cookie", f"eduwisp-gestione={token}; Path=/; Secure; HttpOnly; SameSite=Strict"),
+                                        ("Set-Cookie", "eduwisp-csrf=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0")])
         if percorso == "/primo-accesso":
-            token = cookie(self.headers.get("Cookie"), "__Host-gestione")
+            token = cookie(self.headers.get("Cookie"), "eduwisp-gestione")
             s = self.pannello.sessione(token)
             if not s or not s.get("completa") or not hmac.compare_digest(s["csrf"], dati.get("csrf", "")):
                 return self.vai("/accesso")
             errore = self.pannello.completa(token, dati.get("nuova", ""), dati.get("ripetuta", ""), dati.get("codice", "").strip(), self.ip())
             if errore:
                 return self.rispondi(200, self.con_csrf(pagina_completa(s["segreto"], s["utente"], errore), s["csrf"]))
-            return self.vai("/accesso?fatto", extra=[("Set-Cookie", "__Host-gestione=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0")])
+            return self.vai("/accesso?fatto", extra=[("Set-Cookie", "eduwisp-gestione=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0")])
         if percorso == "/esci":
-            token = cookie(self.headers.get("Cookie"), "__Host-gestione")
+            token = cookie(self.headers.get("Cookie"), "eduwisp-gestione")
             s = self.pannello.sessione(token)
             if s and hmac.compare_digest(s["csrf"], dati.get("csrf", "")):
                 self.pannello.esci(token)
                 registra(f"uscita utente={s['utente']!r} da {self.ip()}")
-            return self.vai("/accesso", extra=[("Set-Cookie", "__Host-gestione=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0")])
+            return self.vai("/accesso", extra=[("Set-Cookie", "eduwisp-gestione=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0")])
         self.rispondi(404, "Pagina inesistente.", "text/plain; charset=utf-8")
 
 

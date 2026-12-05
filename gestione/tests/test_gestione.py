@@ -210,7 +210,7 @@ def test_percorso_completo(dal_vivo):
     assert codice == 303 and intestazioni["Location"] == "/accesso" and "Set-Cookie" not in intestazioni
     codice, intestazioni, _ = chiedi(porta, "POST", "/accesso", {"utente": "admin", "password": "password-installatore", "csrf": csrf}, csrf_cookie)
     assert codice == 303 and intestazioni["Location"] == "/"
-    sessione = [p for p in biscotti(intestazioni).split("; ") if p.startswith("__Host-gestione=")][0]
+    sessione = [p for p in biscotti(intestazioni).split("; ") if p.startswith("eduwisp-gestione=")][0]
     # Prima di tutto il primo accesso: lo stato del server non si vede.
     assert chiedi(porta, "GET", "/", cookie=sessione)[1]["Location"] == "/primo-accesso"
     codice, _, testo = chiedi(porta, "GET", "/primo-accesso", cookie=sessione)
@@ -227,7 +227,7 @@ def test_percorso_completo(dal_vivo):
     dopo = G.codice_totp(s["segreto"], int(time.time() // 30) + 1)
     codice, intestazioni, _ = chiedi(porta, "POST", "/accesso", {"utente": "admin", "password": "nuova-password-1", "codice": dopo,
                                                                 "csrf": csrf_cookie.split("=", 1)[1]}, csrf_cookie)
-    sessione = [p for p in biscotti(intestazioni).split("; ") if p.startswith("__Host-gestione=")][0]
+    sessione = [p for p in biscotti(intestazioni).split("; ") if p.startswith("eduwisp-gestione=")][0]
     codice, _, testo = chiedi(porta, "GET", "/", cookie=sessione)
     assert codice == 200 and "Dati cifrati" in testo and "sola lettura" in testo
     assert chiedi(porta, "GET", "/../etc/passwd", cookie=sessione)[0] == 404
