@@ -366,7 +366,7 @@ def pagina_accesso(errore="", messaggio=""):
 <input type="hidden" name="csrf" value="{{csrf}}">
 <label>Utente<input name="utente" required autocomplete="username" autocapitalize="none" spellcheck="false" autofocus></label>
 <label>Password<input name="password" type="password" required autocomplete="current-password"></label>
-<label>Codice dell'app di autenticazione<input name="codice" inputmode="numeric" pattern="[0-9]{{6}}" maxlength="6" autocomplete="one-time-code"></label>
+<label>Codice OTP (app Authenticator)<input name="codice" inputmode="numeric" pattern="[0-9]{{6}}" maxlength="6" autocomplete="one-time-code"></label>
 <p class="nota">Al primo accesso: utente <code>admin</code>, la password di root scelta nell'installatore, codice vuoto.</p>
 <button>Entra</button></form></section>""")
 
@@ -381,7 +381,7 @@ def pagina_completa(segreto, utente, errore=""):
 <label>Ripeti la nuova password<input name="ripetuta" type="password" required minlength="12" autocomplete="new-password"></label>
 <p>Inquadra il QR con l'app:</p><img src="/qr.svg" alt="QR per l'app di autenticazione" class="qr" width="220" height="220">
 <p class="nota">Oppure inserisci a mano la chiave: <code>{e(segreto)}</code></p>
-<label>Codice a 6 cifre mostrato dall'app<input name="codice" inputmode="numeric" pattern="[0-9]{{6}}" maxlength="6" required autocomplete="one-time-code"></label>
+<label>Codice OTP (le 6 cifre dell'app Authenticator)<input name="codice" inputmode="numeric" pattern="[0-9]{{6}}" maxlength="6" required autocomplete="one-time-code"></label>
 <button>Salva e torna all'accesso</button></form></section>""", utente)
 
 
