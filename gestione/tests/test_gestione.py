@@ -173,6 +173,29 @@ def test_fuori_dalla_rete_di_gestione(dal_vivo):
     assert chiedi(porta, "GET", "/accesso")[0] == 403
 
 
+def test_accesso_senza_origine(dal_vivo):
+    # Alcuni browser di telefono non mandano Origin: l'accesso deve funzionare lo stesso (vale il CSRF).
+    porta = dal_vivo(["127.0.0.0/8"])
+    _, intestazioni, _ = chiedi(porta, "GET", "/accesso")
+    csrf_cookie = biscotti(intestazioni)
+    csrf = csrf_cookie.split("=", 1)[1]
+    c = http.client.HTTPSConnection("127.0.0.1", porta, context=ssl._create_unverified_context(), timeout=10)
+    corpo = urllib.parse.urlencode({"utente": "admin", "password": "password-installatore", "csrf": csrf})
+    # Niente header Origin apposta.
+    c.request("POST", "/accesso", corpo, {"Host": f"127.0.0.1:{porta}", "Cookie": csrf_cookie,
+                                          "Content-Type": "application/x-www-form-urlencoded"})
+    r = c.getresponse()
+    assert r.status == 303 and r.getheader("Location") == "/"  # entrato, non "Richiesta non valida"
+    # Con un Origin di un altro sito, invece, si rifiuta.
+    _, intestazioni, _ = chiedi(porta, "GET", "/accesso")
+    csrf_cookie = biscotti(intestazioni)
+    c = http.client.HTTPSConnection("127.0.0.1", porta, context=ssl._create_unverified_context(), timeout=10)
+    corpo = urllib.parse.urlencode({"utente": "admin", "password": "x", "csrf": csrf_cookie.split("=", 1)[1]})
+    c.request("POST", "/accesso", corpo, {"Host": f"127.0.0.1:{porta}", "Cookie": csrf_cookie, "Origin": "https://cattivo.example",
+                                          "Content-Type": "application/x-www-form-urlencoded"})
+    assert c.getresponse().status == 400
+
+
 def test_percorso_completo(dal_vivo):
     porta = dal_vivo(["127.0.0.0/8"])
     codice, intestazioni, testo = chiedi(porta, "GET", "/")

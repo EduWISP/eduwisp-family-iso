@@ -661,8 +661,16 @@ class Richiesta(http.server.BaseHTTPRequestHandler):
         return {k: v[0] for k, v in urllib.parse.parse_qs(self.rfile.read(lunghezza).decode("utf-8", "replace")).items()}
 
     def stessa_origine(self):
+        # La difesa vera contro il CSRF è il token (cookie + campo del modulo). L'origine è un
+        # controllo in più: alcuni browser di telefono non mandano Origin (o mandano "null") per
+        # un invio dalla stessa pagina. Un attacco cross-site il browser lo marca sempre con Origin,
+        # quindi un'origine assente non è una richiesta ostile: la si accetta e vale il token.
         host = self.headers.get("Host", "")
-        origine = self.headers.get("Origin") or self.headers.get("Referer") or ""
+        origine = self.headers.get("Origin")
+        if origine in (None, "", "null"):
+            origine = self.headers.get("Referer", "")
+        if not origine:
+            return True
         return bool(host) and urllib.parse.urlsplit(origine).netloc == host
 
     def do_POST(self):
