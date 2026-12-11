@@ -353,7 +353,7 @@ def pagina(titolo, corpo, utente=""):
              f'<span>{e(utente)}</span><button>Esci</button></form>') if utente else ""
     return f"""<!doctype html>
 <html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{e(titolo)} · EduWISP gestione</title><link rel="stylesheet" href="/stile.css"></head>
+<title>{e(titolo)} · EduWISP gestione</title><link rel="stylesheet" href="/style.css"></head>
 <body><header><img src="/logo.svg" alt="" width="32" height="32"><strong>EduWISP</strong><span class="sotto">gestione · sola lettura</span>{testa}</header>
 <main>{corpo}</main><footer>Pannello raggiungibile solo dalla rete di gestione. Ogni accesso è registrato.</footer></body></html>"""
 
@@ -626,8 +626,8 @@ class Richiesta(http.server.BaseHTTPRequestHandler):
         if not self.controlla_rete():
             return
         percorso = urllib.parse.urlsplit(self.path).path
-        if percorso == "/stile.css":
-            return self.rispondi(200, leggi(os.path.join(QUI, "stile.css")), "text/css; charset=utf-8")
+        if percorso == "/style.css":
+            return self.rispondi(200, leggi(os.path.join(QUI, "style.css")), "text/css; charset=utf-8")
         if percorso == "/logo.svg":
             return self.rispondi(200, leggi(os.path.join(QUI, "logo.svg")), "image/svg+xml")
         s = self.pannello.sessione(cookie(self.headers.get("Cookie"), "eduwisp-management"))
