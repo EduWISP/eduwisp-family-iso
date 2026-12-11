@@ -4,7 +4,7 @@
 """Motore dell'installatore: prepara il disco e copia il sistema.
 
 Sistema in chiaro, che si avvia sempre da solo; dati in una partizione cifrata, aperta all'avvio
-dal TPM, dal servizio Tang oppure con il codice (eduwisp-dati). Le risposte arrivano in JSON
+dal TPM, dal servizio Tang oppure con il codice (eduwisp-data). Le risposte arrivano in JSON
 su stdin; su stdout esce una riga JSON per passo. Fuori dall'immagine EduWISP si rifiuta di partire.
 """
 
@@ -17,20 +17,20 @@ import subprocess
 import sys
 import time
 
-import risposte as controlli
+import answers as checks
 
 T = "/target"
 SISTEMA = "/run/live/medium/eduwisp/sistema.squashfs"
 INSTALLA = "/run/live/medium/eduwisp/installa"
-REGISTRO = "/var/log/eduwisp-installatore.log"
+REGISTRO = "/var/log/eduwisp-installer.log"
 ALFABETO = "abcdefghjkmnpqrstuvwxyz23456789"  # senza caratteri che si confondono
 DATI = "/srv/dati"
 # Tutto ciò che dice qualcosa sulle famiglie sta nella partizione cifrata (montato sopra il sistema).
-CARTELLE = ["var/lib/postgresql", "var/lib/valkey", "var/lib/eduwisp", "var/lib/eduwisp-installa", "etc/eduwisp", "etc/ssl/eduwisp",
+CARTELLE = ["var/lib/postgresql", "var/lib/valkey", "var/lib/eduwisp", "var/lib/eduwisp-install", "etc/eduwisp", "etc/ssl/eduwisp",
             "opt/eduwisp", "var/cache/nginx", "var/backups/eduwisp", "var/log/nginx", "var/log/postgresql", "var/log/suricata",
             "var/log/valkey", "var/log/journal"]
 SERVIZI = ["postgresql", "postgresql@", "valkey-server", "nginx", "suricata", "eduwisp", "eduwisp-worker", "eduwisp-beat",
-           "eduwisp-backup", "eduwisp-backup-verify", "eduwisp-primo-avvio"]
+           "eduwisp-backup", "eduwisp-backup-verify", "eduwisp-first-boot"]
 
 
 def di(percento, testo, **altro):
@@ -134,7 +134,7 @@ def monta_dati():
             esegui("chown", "--reference", sotto, sopra)
             esegui("chmod", "--reference", sotto, sopra)
         esegui("mount", "--bind", sopra, sotto)
-    os.chmod(T + "/var/lib/eduwisp-installa", 0o700)
+    os.chmod(T + "/var/lib/eduwisp-install", 0o700)
     os.chmod(T + "/etc/ssl/eduwisp", 0o700)
 
 
@@ -145,7 +145,7 @@ def configura(r, p):
     scrivi("/etc/crypttab", f"cswap PARTUUID={pid_swap} /dev/urandom swap,cipher=aes-xts-plain64,size=512\n", 0o600)
     scrivi("/etc/fstab", f"UUID={uuid['sistema']} / ext4 errors=remount-ro 0 1\nUUID={uuid['efi']} /boot/efi vfat umask=0077 0 1\n"
            "/dev/mapper/cswap none swap sw 0 0\n")
-    scrivi("/etc/eduwisp-dati.conf", f"DISCO=/dev/disk/by-uuid/{uuid['dati']}\nCARTELLE=\"{' '.join(CARTELLE)}\"\n")
+    scrivi("/etc/eduwisp-data.conf", f"DISCO=/dev/disk/by-uuid/{uuid['dati']}\nCARTELLE=\"{' '.join(CARTELLE)}\"\n")
     nome = r["sito"].split(".")[0]
     scrivi("/etc/hostname", r["sito"] + "\n")
     scrivi("/etc/hosts", f"127.0.0.1 localhost\n{r['ip'].split('/')[0]} {r['sito']} {nome}\n::1 localhost ip6-localhost ip6-loopback\n")
@@ -215,26 +215,26 @@ def avvio_del_sistema(disco):
 
 def servizi(r, codice, sblocco):
     """Apertura dei dati a ogni avvio, primo avvio e risposte (queste solo sui dati cifrati)."""
-    esegui("cp", "-r", INSTALLA, T + "/opt/eduwisp-installa")
-    pa = T + "/opt/eduwisp-installa/primo-avvio"
-    esegui("chmod", "0755", pa + "/configura.sh")
-    esegui("install", "-m", "0755", pa + "/eduwisp-dati", T + "/usr/local/sbin/eduwisp-dati")
-    for u in ("eduwisp-primo-avvio.service", "eduwisp-dati.service"):
+    esegui("cp", "-r", INSTALLA, T + "/opt/eduwisp-install")
+    pa = T + "/opt/eduwisp-install/first-boot"
+    esegui("chmod", "0755", pa + "/configure.sh")
+    esegui("install", "-m", "0755", pa + "/eduwisp-data", T + "/usr/local/sbin/eduwisp-data")
+    for u in ("eduwisp-first-boot.service", "eduwisp-data.service"):
         esegui("install", "-m", "0644", f"{pa}/{u}", T + "/etc/systemd/system/" + u)
     for s in SERVIZI:
-        scrivi(f"/etc/systemd/system/{s}.service.d/10-eduwisp-dati.conf", "[Unit]\nConditionPathIsMountPoint=/srv/dati\n")
-    dentro("systemctl", "enable", "eduwisp-dati.service", "eduwisp-primo-avvio.service")
+        scrivi(f"/etc/systemd/system/{s}.service.d/10-eduwisp-data.conf", "[Unit]\nConditionPathIsMountPoint=/srv/dati\n")
+    dentro("systemctl", "enable", "eduwisp-data.service", "eduwisp-first-boot.service")
     # Pannello di gestione (ADR-0033): utente admin con la password di root, da cambiare al primo accesso.
-    dentro("/usr/local/sbin/eduwisp-gestione", "utente", "iniziale", "admin", ingresso=r["root"] + "\n")
-    base = "/var/lib/eduwisp-installa/risposte"
+    dentro("/usr/local/sbin/eduwisp-management", "utente", "iniziale", "admin", ingresso=r["root"] + "\n")
+    base = "/var/lib/eduwisp-install/risposte"
     os.makedirs(T + base, mode=0o700, exist_ok=True)
     for k in ("sito", "esposizione", "proxy", "amministrazione", "porta", "apertura", "tang", "email", "utente", "password"):
         scrivi(f"{base}/{k}", r[k], 0o600)
     scrivi(f"{base}/sblocco", sblocco, 0o600)
-    scrivi("/var/lib/eduwisp-installa/EDUWISP-CODICI.txt", "EduWISP - codici di questo server\n\n"
+    scrivi("/var/lib/eduwisp-install/EDUWISP-CODICI.txt", "EduWISP - codici di questo server\n\n"
            f"Dati cifrati (serve se l'apertura automatica non funziona): {codice}\n\n"
            "Copia questo codice FUORI dal server, poi puoi cancellare il file:\n  shred -u /root/EDUWISP-CODICI.txt\n", 0o600)
-    os.symlink("/var/lib/eduwisp-installa/EDUWISP-CODICI.txt", T + "/root/EDUWISP-CODICI.txt")
+    os.symlink("/var/lib/eduwisp-install/EDUWISP-CODICI.txt", T + "/root/EDUWISP-CODICI.txt")
 
 
 def chiudi_disco():
@@ -251,14 +251,14 @@ def chiudi_disco():
 
 def installa():
     with open("/proc/cmdline") as f:
-        if os.geteuid() or "eduwisp.installatore" not in f.read().split() or not os.path.exists(SISTEMA):
+        if os.geteuid() or "eduwisp.installer" not in f.read().split() or not os.path.exists(SISTEMA):
             di(0, "Si può usare solo dall'immagine avviabile EduWISP.")
             return 1
     os.umask(0o022)
     r = json.load(sys.stdin)
     r.setdefault("tang", "")
     r.setdefault("apertura", "tang" if r["tang"] else "mano")
-    for controllo in (controlli.disco, controlli.rete, controlli.sito, controlli.accesso, controlli.tang, controlli.amministratore):
+    for controllo in (checks.disco, checks.rete, checks.sito, checks.accesso, checks.tang, checks.amministratore):
         errore = controllo(r)
         if errore:
             di(0, errore)
@@ -294,6 +294,6 @@ if __name__ == "__main__":
         sys.exit(installa())
     if sys.argv[1:] == ["riavvia"]:
         with open("/proc/cmdline") as f:
-            if "eduwisp.installatore" in f.read().split():
+            if "eduwisp.installer" in f.read().split():
                 # Un solo --force: non aspetta i servizi, ma smonta tutto prima di riavviare.
                 subprocess.run(["systemctl", "reboot", "--force"], check=False)

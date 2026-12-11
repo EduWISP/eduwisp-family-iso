@@ -12,31 +12,31 @@ fun al_centro(sprite, immagine, y) {
 logo = Sprite();
 al_centro(logo, Image("logo.png"), cy - 190);
 testo = Sprite();
-campo = Sprite();
-im_avvio = Image("avvio.png");
-im_richiesta = Image("richiesta.png");
-im_campo = Image("campo.png");
-im_punto = Image("punto.png");
-punti = [];
-al_centro(testo, im_avvio, cy - 30);
+field = Sprite();
+im_boot = Image("boot.png");
+im_prompt = Image("prompt.png");
+im_field = Image("field.png");
+im_dot = Image("dot.png");
+dots = [];
+al_centro(testo, im_boot, cy - 30);
 
 fun normale() {
-  al_centro(testo, im_avvio, cy - 30);
-  campo.SetOpacity(0);
-  for (i = 0; punti[i]; i++) punti[i].SetOpacity(0);
+  al_centro(testo, im_boot, cy - 30);
+  field.SetOpacity(0);
+  for (i = 0; dots[i]; i++) dots[i].SetOpacity(0);
 }
 
 fun codice(domanda, quanti) {
-  al_centro(testo, im_richiesta, cy - 30);
-  al_centro(campo, im_campo, cy + 20);
-  campo.SetOpacity(1);
-  for (i = 0; punti[i]; i++) punti[i].SetOpacity(0);
+  al_centro(testo, im_prompt, cy - 30);
+  al_centro(field, im_field, cy + 20);
+  field.SetOpacity(1);
+  for (i = 0; dots[i]; i++) dots[i].SetOpacity(0);
   for (i = 0; i < quanti && i < 36; i++) {
-    if (!punti[i]) {
-      punti[i] = Sprite(im_punto);
-      punti[i].SetPosition(cx - 300 + i * 17, cy + 37, 20);
+    if (!dots[i]) {
+      dots[i] = Sprite(im_dot);
+      dots[i].SetPosition(cx - 300 + i * 17, cy + 37, 20);
     }
-    punti[i].SetOpacity(1);
+    dots[i].SetOpacity(1);
   }
 }
 

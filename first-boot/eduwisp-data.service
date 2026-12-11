@@ -6,7 +6,7 @@ Wants=network-online.target
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=/usr/local/sbin/eduwisp-dati avvio
+ExecStart=/usr/local/sbin/eduwisp-data avvio
 TimeoutStartSec=15min
 
 [Install]

@@ -1,15 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Apre la partizione dei dati cifrata e avvia EduWISP.
-#   eduwisp-dati          chiede il codice (console o SSH)
-#   eduwisp-dati avvio    all'avvio: prova l'apertura automatica (TPM o Tang), poi lascia chiuso
-#   eduwisp-dati collega tpm                 collega (o ricollega) l'apertura al TPM di questo server
-#   eduwisp-dati collega http://IP:porta     collega (o ricollega) l'apertura al servizio Tang
-#   eduwisp-dati scollega                    toglie l'apertura automatica: da qui in poi solo con il codice
+#   eduwisp-data          chiede il codice (console o SSH)
+#   eduwisp-data avvio    all'avvio: prova l'apertura automatica (TPM o Tang), poi lascia chiuso
+#   eduwisp-data collega tpm                 collega (o ricollega) l'apertura al TPM di questo server
+#   eduwisp-data collega http://IP:porta     collega (o ricollega) l'apertura al servizio Tang
+#   eduwisp-data scollega                    toglie l'apertura automatica: da qui in poi solo con il codice
 set -euo pipefail
 # shellcheck source=/dev/null
-. /etc/eduwisp-dati.conf
-STATO=/etc/issue.d/eduwisp-dati.issue
+. /etc/eduwisp-data.conf
+STATO=/etc/issue.d/eduwisp-data.issue
 DATI=/srv/dati
 mkdir -p /etc/issue.d
 
@@ -21,7 +21,7 @@ scollega() {
 
 if [ "${1:-}" = scollega ]; then
   scollega
-  echo "Apertura automatica tolta: a ogni avvio servirà il codice (eduwisp-dati)."
+  echo "Apertura automatica tolta: a ogni avvio servirà il codice (eduwisp-data)."
   exit 0
 fi
 
@@ -35,7 +35,7 @@ if [ "${1:-}" = collega ]; then
     curl -fsS -m 10 -o /dev/null "$2/adv" || { echo "Il servizio $2 non risponde." >&2; exit 1; }
     PIN=tang CONF="{\"url\":\"$2\"}"
   else
-    echo "Uso: eduwisp-dati collega tpm  oppure  eduwisp-dati collega http://IP:porta" >&2; exit 2
+    echo "Uso: eduwisp-data collega tpm  oppure  eduwisp-data collega http://IP:porta" >&2; exit 2
   fi
   scollega
   echo "Codice dei dati:"
@@ -61,7 +61,7 @@ if [ ! -e /dev/mapper/eduwisp_dati ]; then
       done
     fi
     if [ ! -e /dev/mapper/eduwisp_dati ]; then
-      stato "EduWISP: dati CHIUSI. Entra come root e scrivi: eduwisp-dati"
+      stato "EduWISP: dati CHIUSI. Entra come root e scrivi: eduwisp-data"
       exit 0
     fi
   else
@@ -86,6 +86,6 @@ done
 for s in audit-rules fail2ban; do
   if systemctl is-enabled --quiet "$s" 2>/dev/null; then systemctl reset-failed "$s" 2>/dev/null || true; systemctl restart --no-block "$s"; fi
 done
-[ -e /var/lib/eduwisp-installa/fatto ] || systemctl start --no-block eduwisp-primo-avvio.service
+[ -e /var/lib/eduwisp-install/fatto ] || systemctl start --no-block eduwisp-first-boot.service
 stato "EduWISP: dati aperti."
 echo "Dati aperti."

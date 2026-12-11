@@ -1,14 +1,14 @@
 [Unit]
 Description=EduWISP: installazione al primo avvio
-After=network-online.target plymouth-quit-wait.service eduwisp-dati.service
+After=network-online.target plymouth-quit-wait.service eduwisp-data.service
 Wants=network-online.target
-ConditionPathExists=!/var/lib/eduwisp-installa/fatto
+ConditionPathExists=!/var/lib/eduwisp-install/fatto
 
 [Service]
 Type=oneshot
 # La console serve al primo avvio solo mentre lavora: se i dati sono chiusi il servizio non parte e il login resta.
 ExecStartPre=-/bin/systemctl stop getty@tty1.service
-ExecStart=/opt/eduwisp-installa/primo-avvio/configura.sh
+ExecStart=/opt/eduwisp-install/first-boot/configure.sh
 ExecStopPost=+/bin/systemctl --no-block start getty@tty1.service
 StandardInput=tty
 StandardOutput=tty
