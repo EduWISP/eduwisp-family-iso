@@ -14,7 +14,7 @@ Questo programma è software libero: puoi ridistribuirlo e/o modificarlo secondo
 
 2. **Origine e versioni modificate — sezione 7(c).** È vietato presentare in modo ingannevole l'origine di questo materiale. Le versioni modificate devono essere indicate in modo ragionevole come diverse dalla versione originale.
 
-3. **Marchi — sezione 7(e).** La licenza non concede alcun diritto sul nome **EduWISP**, sul logo e sugli altri segni distintivi del progetto. Le versioni modificate distribuite a terzi devono usare un nome e un logo diversi, salvo autorizzazione scritta del responsabile del progetto. Resta sempre consentito usare il nome per indicare l'origine, come richiesto al punto 1. Vedi la [politica del marchio](https://eduwisp.org/docs/progetto/marchio/).
+3. **Marchi — sezione 7(e).** La licenza non concede alcun diritto sul nome **EduWISP**, sul logo e sugli altri segni distintivi del progetto. Le versioni modificate distribuite a terzi devono usare un nome e un logo diversi, salvo autorizzazione scritta del responsabile del progetto. Resta sempre consentito usare il nome per indicare l'origine, come richiesto al punto 1. Vedi la [politica del marchio](https://eduwisp.org/docs/progetto/branding/).
 
 ## Additional terms under section 7 of the GNU AGPL v3
 

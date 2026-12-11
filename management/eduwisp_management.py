@@ -4,12 +4,12 @@
 """Pannello web di gestione del server EduWISP (ADR-0033), per ora in sola lettura.
 
 Solo dalla rete di gestione, password più codice TOTP, nessun terminale, nessun dato di minori.
-  eduwisp-gestione serve                       avvia il pannello (dal servizio systemd)
-  eduwisp-gestione certificato                 crea il certificato del pannello se manca e ne stampa l'impronta
-  eduwisp-gestione utente aggiungi NOME        crea un utente (password e app di autenticazione)
-  eduwisp-gestione utente iniziale NOME        utente da completare al primo accesso (password da stdin)
-  eduwisp-gestione utente elimina NOME
-  eduwisp-gestione utente elenco
+  eduwisp-management serve                       avvia il pannello (dal servizio systemd)
+  eduwisp-management certificato                 crea il certificato del pannello se manca e ne stampa l'impronta
+  eduwisp-management utente aggiungi NOME        crea un utente (password e app di autenticazione)
+  eduwisp-management utente iniziale NOME        utente da completare al primo accesso (password da stdin)
+  eduwisp-management utente elimina NOME
+  eduwisp-management utente elenco
 Usa solo la libreria standard di Python: meno codice di terzi da verificare.
 """
 
@@ -34,13 +34,13 @@ import threading
 import time
 import urllib.parse
 
-CARTELLA = os.environ.get("EDUWISP_GESTIONE_CONF", "/etc/eduwisp-gestione")
+CARTELLA = os.environ.get("EDUWISP_GESTIONE_CONF", "/etc/eduwisp-management")
 CONF = CARTELLA + "/conf.json"
 UTENTI = CARTELLA + "/utenti.json"
 TLS_CERT = CARTELLA + "/tls.pem"
 TLS_CHIAVE = CARTELLA + "/tls.key"
 QUI = os.path.dirname(os.path.abspath(__file__))
-UTENTE_SERVIZIO = "eduwisp-gestione"
+UTENTE_SERVIZIO = "eduwisp-management"
 
 SESSIONE_INATTIVA = 15 * 60
 SESSIONE_MASSIMA = 8 * 3600
@@ -48,8 +48,8 @@ TENTATIVI = 5
 FINESTRA_TENTATIVI = 10 * 60
 CORPO_MASSIMO = 4096
 # I servizi che non esistono su questo server (family o backup) non compaiono.
-SERVIZI = ["eduwisp-dati", "eduwisp", "eduwisp-worker", "eduwisp-beat", "nginx", "postgresql", "valkey-server",
-           "suricata", "fail2ban", "nftables", "monit", "auditd", "ssh", "eduwisp-gestione"]
+SERVIZI = ["eduwisp-data", "eduwisp", "eduwisp-worker", "eduwisp-beat", "nginx", "postgresql", "valkey-server",
+           "suricata", "fail2ban", "nftables", "monit", "auditd", "ssh", "eduwisp-management"]
 ARCHIVI = "/srv/borg"
 SERVER_AUTORIZZATI = "/etc/eduwisp-backup/server.json"
 INTESTAZIONI = {
@@ -314,9 +314,9 @@ def archivi():
 def stato(conf):
     totale, disponibile = memoria()
     uptime = float((leggi("/proc/uptime", "0").split() or ["0"])[0])
-    cifrati = os.path.exists("/etc/eduwisp-dati.conf")
+    cifrati = os.path.exists("/etc/eduwisp-data.conf")
     dati_aperti = montato("/srv/dati")
-    nota_dati = " ".join(r.strip() for r in leggi("/etc/issue.d/eduwisp-dati.issue").splitlines() if r.strip())
+    nota_dati = " ".join(r.strip() for r in leggi("/etc/issue.d/eduwisp-data.issue").splitlines() if r.strip())
     return {
         "nome": socket.getfqdn(),
         "indirizzi": comando("hostname", "-I").split(),
@@ -375,7 +375,7 @@ def pagina_completa(segreto, utente, errore=""):
     avviso = f'<p class="errore" role="alert">{e(errore)}</p>' if errore else ""
     return pagina("Primo accesso", f"""<section class="accesso larga"><h1>Primo accesso</h1>{avviso}
 <p>Prima di vedere il server scegli una password nuova e collega l'app di autenticazione (Aegis, FreeOTP, Google Authenticator…).</p>
-<form method="post" action="/primo-accesso" autocomplete="off">
+<form method="post" action="/first-login" autocomplete="off">
 <input type="hidden" name="csrf" value="{{csrf}}">
 <label>Nuova password (almeno 12 caratteri)<input name="nuova" type="password" required minlength="12" autocomplete="new-password"></label>
 <label>Ripeti la nuova password<input name="ripetuta" type="password" required minlength="12" autocomplete="new-password"></label>
@@ -407,7 +407,7 @@ def badge(buono, testo, avviso=False):
 def pagina_stato(s, utente):
     usata, totale = s["memoria"]
     righe_servizi = "".join(
-        f"<tr><td>{e(v['nome'])}</td><td>{badge(v['attivo'] == 'active', 'attivo' if v['attivo'] == 'active' else v['attivo'], v['attivo'] in ('activating', 'inactive') and v['nome'] == 'eduwisp-dati')}</td>"
+        f"<tr><td>{e(v['nome'])}</td><td>{badge(v['attivo'] == 'active', 'attivo' if v['attivo'] == 'active' else v['attivo'], v['attivo'] in ('activating', 'inactive') and v['nome'] == 'eduwisp-data')}</td>"
         f"<td>{e(AVVIO.get(v['abilitato'], v['abilitato']))}</td></tr>" for v in s["servizi"])
     dischi = "".join(
         f"<tr><td>{e(NOMI_DISCHI.get(d['punto'], d['punto']))} <code>{e(d['punto'])}</code></td>"
@@ -446,7 +446,7 @@ def pagina_stato(s, utente):
     if s.get("cifrati", True):
         sezione_dati = (f"<section><h2>Dati cifrati</h2><p>{badge(s['dati_aperti'], 'aperti' if s['dati_aperti'] else 'CHIUSI')}</p>"
                         f"<p>{e(s['nota_dati'])}</p>"
-                        + ("" if s["dati_aperti"] else "<p>Per aprirli: <code>eduwisp-dati</code> via SSH, con il codice dei dati.</p>")
+                        + ("" if s["dati_aperti"] else "<p>Per aprirli: <code>eduwisp-data</code> via SSH, con il codice dei dati.</p>")
                         + "</section>")
     sezione_archivi = ""
     a_ = s.get("archivi")
@@ -630,7 +630,7 @@ class Richiesta(http.server.BaseHTTPRequestHandler):
             return self.rispondi(200, leggi(os.path.join(QUI, "stile.css")), "text/css; charset=utf-8")
         if percorso == "/logo.svg":
             return self.rispondi(200, leggi(os.path.join(QUI, "logo.svg")), "image/svg+xml")
-        s = self.pannello.sessione(cookie(self.headers.get("Cookie"), "eduwisp-gestione"))
+        s = self.pannello.sessione(cookie(self.headers.get("Cookie"), "eduwisp-management"))
         if percorso == "/accesso":
             if s:
                 return self.vai("/")
@@ -642,9 +642,9 @@ class Richiesta(http.server.BaseHTTPRequestHandler):
             if percorso == "/qr.svg":
                 conf = self.pannello.conf
                 return self.rispondi(200, qr_svg(uri_totp(s["utente"], s["segreto"], conf.get("nome") or socket.getfqdn())), "image/svg+xml")
-            if percorso == "/primo-accesso":
+            if percorso == "/first-login":
                 return self.rispondi(200, self.con_csrf(pagina_completa(s["segreto"], s["utente"]), s["csrf"]))
-            return self.vai("/primo-accesso")
+            return self.vai("/first-login")
         if percorso != "/":
             return self.rispondi(404, "Pagina inesistente.", "text/plain; charset=utf-8")
         if not s:
@@ -691,24 +691,24 @@ class Richiesta(http.server.BaseHTTPRequestHandler):
                 csrf = secrets.token_urlsafe(24)
                 return self.rispondi(200, self.con_csrf(pagina_accesso(errore), csrf),
                                      extra=[("Set-Cookie", f"eduwisp-csrf={csrf}; Path=/; Secure; HttpOnly; SameSite=Strict")])
-            return self.vai("/", extra=[("Set-Cookie", f"eduwisp-gestione={token}; Path=/; Secure; HttpOnly; SameSite=Strict"),
+            return self.vai("/", extra=[("Set-Cookie", f"eduwisp-management={token}; Path=/; Secure; HttpOnly; SameSite=Strict"),
                                         ("Set-Cookie", "eduwisp-csrf=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0")])
-        if percorso == "/primo-accesso":
-            token = cookie(self.headers.get("Cookie"), "eduwisp-gestione")
+        if percorso == "/first-login":
+            token = cookie(self.headers.get("Cookie"), "eduwisp-management")
             s = self.pannello.sessione(token)
             if not s or not s.get("completa") or not hmac.compare_digest(s["csrf"], dati.get("csrf", "")):
                 return self.vai("/accesso")
             errore = self.pannello.completa(token, dati.get("nuova", ""), dati.get("ripetuta", ""), dati.get("codice", "").strip(), self.ip())
             if errore:
                 return self.rispondi(200, self.con_csrf(pagina_completa(s["segreto"], s["utente"], errore), s["csrf"]))
-            return self.vai("/accesso?fatto", extra=[("Set-Cookie", "eduwisp-gestione=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0")])
+            return self.vai("/accesso?fatto", extra=[("Set-Cookie", "eduwisp-management=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0")])
         if percorso == "/esci":
-            token = cookie(self.headers.get("Cookie"), "eduwisp-gestione")
+            token = cookie(self.headers.get("Cookie"), "eduwisp-management")
             s = self.pannello.sessione(token)
             if s and hmac.compare_digest(s["csrf"], dati.get("csrf", "")):
                 self.pannello.esci(token)
                 registra(f"uscita utente={s['utente']!r} da {self.ip()}")
-            return self.vai("/accesso", extra=[("Set-Cookie", "eduwisp-gestione=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0")])
+            return self.vai("/accesso", extra=[("Set-Cookie", "eduwisp-management=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0")])
         self.rispondi(404, "Pagina inesistente.", "text/plain; charset=utf-8")
 
 
@@ -776,7 +776,7 @@ def salva_utenti(utenti):
 
 
 def ricarica():
-    subprocess.run(["systemctl", "try-restart", "eduwisp-gestione.service"], check=False)
+    subprocess.run(["systemctl", "try-restart", "eduwisp-management.service"], check=False)
 
 
 def aggiungi(nome):

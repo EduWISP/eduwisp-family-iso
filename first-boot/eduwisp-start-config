@@ -16,11 +16,11 @@ import subprocess
 import sys
 import time
 
-APERTO = "/etc/ssh/sshd_config.d/10-eduwisp-primo-accesso.conf"
-STATO = "/var/lib/eduwisp-installa"
+APERTO = "/etc/ssh/sshd_config.d/10-eduwisp-first-login.conf"
+STATO = "/var/lib/eduwisp-install"
 SCADENZA = STATO + "/scadenza"
 PASSWORD_FATTA = STATO + "/password-cambiata"
-ISTRUZIONI = "/etc/issue.d/eduwisp-primo-accesso.issue"
+ISTRUZIONI = "/etc/issue.d/eduwisp-first-login.issue"
 PROVATA = "/run/eduwisp-chiave-provata"
 IN_ATTESA = "/run/eduwisp-in-attesa"
 CHIAVI = "/root/.ssh/authorized_keys"
@@ -102,7 +102,7 @@ def apri():
     scrivi(SCADENZA, str(int(time.time()) + ORE * 3600))
     scrivi(APERTO, CONFIGURAZIONE, 0o644)
     ricarica_ssh()
-    subprocess.run(["systemctl", "enable", "--now", "eduwisp-primo-accesso.timer"], check=True, capture_output=True)
+    subprocess.run(["systemctl", "enable", "--now", "eduwisp-first-login.timer"], check=True, capture_output=True)
     if not os.path.exists(ISTRUZIONI):
         quando = time.strftime("%d/%m %H:%M", time.localtime(time.time() + ORE * 3600))
         os.makedirs(os.path.dirname(ISTRUZIONI), exist_ok=True)
@@ -117,7 +117,7 @@ def chiudi(motivo, aspetta=True):
         os.remove(APERTO)
         ricarica_ssh(aspetta)
         subprocess.run(["logger", "-t", "eduwisp-start-config", motivo], check=False)
-    subprocess.run(["systemctl", "--no-block", "disable", "--now", "eduwisp-primo-accesso.timer"], check=False, capture_output=True)
+    subprocess.run(["systemctl", "--no-block", "disable", "--now", "eduwisp-first-login.timer"], check=False, capture_output=True)
 
 
 def scadenza():

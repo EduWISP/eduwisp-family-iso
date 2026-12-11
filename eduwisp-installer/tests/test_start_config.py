@@ -3,7 +3,7 @@ import importlib.machinery
 import importlib.util
 import os
 
-P = os.path.join(os.path.dirname(__file__), "..", "..", "primo-avvio", "eduwisp-start-config")
+P = os.path.join(os.path.dirname(__file__), "..", "..", "first-boot", "eduwisp-start-config")
 carica = importlib.machinery.SourceFileLoader("start_config", os.path.abspath(P))
 S = importlib.util.module_from_spec(importlib.util.spec_from_loader("start_config", carica))
 carica.exec_module(S)

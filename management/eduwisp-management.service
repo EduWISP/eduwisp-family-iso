@@ -2,19 +2,19 @@
 Description=EduWISP: pannello web di gestione (ADR-0033), solo dalla rete di gestione
 After=network-online.target
 Wants=network-online.target
-ConditionPathExists=/etc/eduwisp-gestione/conf.json
+ConditionPathExists=/etc/eduwisp-management/conf.json
 
 [Service]
 Type=simple
-User=eduwisp-gestione
-Group=eduwisp-gestione
-ExecStart=/usr/bin/python3 -I /usr/lib/eduwisp-gestione/eduwisp_gestione.py serve
+User=eduwisp-management
+Group=eduwisp-management
+ExecStart=/usr/bin/python3 -I /usr/lib/eduwisp-management/eduwisp_management.py serve
 Restart=on-failure
 RestartSec=5
 # Il pannello legge lo stato del server; scrive solo i propri utenti.
 NoNewPrivileges=yes
 ProtectSystem=strict
-ReadWritePaths=/etc/eduwisp-gestione
+ReadWritePaths=/etc/eduwisp-management
 ProtectHome=yes
 PrivateTmp=yes
 PrivateDevices=yes

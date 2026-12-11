@@ -3,4 +3,4 @@
 setxkbmap it
 xset s off -dpms 2>/dev/null
 openbox &
-exec /opt/installatore/interfaccia.py
+exec /opt/installer/interface.py

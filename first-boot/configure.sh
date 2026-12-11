@@ -1,10 +1,10 @@
 #!/bin/bash
 # Primo avvio: installa EduWISP con le risposte date nell'installatore, senza altre domande.
 set -euo pipefail
-BASE=/opt/eduwisp-installa
-STATO=/var/lib/eduwisp-installa
+BASE=/opt/eduwisp-install
+STATO=/var/lib/eduwisp-install
 R=$STATO/risposte
-REGISTRO=/var/lib/eduwisp-installa/registro.log
+REGISTRO=/var/lib/eduwisp-install/registro.log
 CERT=/etc/ssl/eduwisp
 umask 077
 leggi() { cat "$R/$1" 2>/dev/null || true; }
@@ -26,11 +26,11 @@ if [ -n "$PORTA" ] && [ "$PORTA" != 22 ]; then
   sshd -t && systemctl restart ssh
 fi
 
-SBLOCCO="codice dei dati (eduwisp-dati) a ogni avvio"
+SBLOCCO="codice dei dati (eduwisp-data) a ogni avvio"
 case "$(leggi sblocco)" in
-  tpm) SBLOCCO="con il TPM di questo server; se non riesce: eduwisp-dati" ;;
-  rete) SBLOCCO="dal servizio Tang $(leggi tang); se non risponde: eduwisp-dati" ;;
-  "non riuscito"*) SBLOCCO="automatica NON attiva: eduwisp-dati a ogni avvio (vedi eduwisp-dati collega)" ;;
+  tpm) SBLOCCO="con il TPM di questo server; se non riesce: eduwisp-data" ;;
+  rete) SBLOCCO="dal servizio Tang $(leggi tang); se non risponde: eduwisp-data" ;;
+  "non riuscito"*) SBLOCCO="automatica NON attiva: eduwisp-data a ogni avvio (vedi eduwisp-data collega)" ;;
 esac
 
 # Certificato autofirmato: va bene per provare dal browser, le app non lo accettano.
@@ -88,28 +88,28 @@ P
 : > "$REGISTRO"
 umask 022
 if ANSIBLE_ROLES_PATH=$BASE ANSIBLE_NOCOLOR=1 ANSIBLE_PIPELINING=1 ansible-playbook -i localhost, -c local \
-    -e ansible_python_interpreter=/usr/bin/python3 -e "@$VARS" "$BASE/primo-avvio/family.yml" 2>&1 | tee "$REGISTRO" | grep --line-buffered '^TASK'; then
+    -e ansible_python_interpreter=/usr/bin/python3 -e "@$VARS" "$BASE/first-boot/family.yml" 2>&1 | tee "$REGISTRO" | grep --line-buffered '^TASK'; then
   find "$R" -type f -exec shred -u {} +
   rmdir "$R"
   touch "$STATO/fatto"
   IP=$(hostname -I | awk '{print $1}')
   # Primo accesso obbligatorio via SSH: si apre solo adesso, a firewall attivo.
-  install -m 0755 "$BASE/primo-avvio/eduwisp-start-config" /usr/local/sbin/eduwisp-start-config
-  install -m 0644 "$BASE"/primo-avvio/eduwisp-primo-accesso.{service,timer} /etc/systemd/system/
+  install -m 0755 "$BASE/first-boot/eduwisp-start-config" /usr/local/sbin/eduwisp-start-config
+  install -m 0644 "$BASE"/first-boot/eduwisp-first-login.{service,timer} /etc/systemd/system/
   systemctl daemon-reload
-  systemctl enable eduwisp-primo-accesso.service
+  systemctl enable eduwisp-first-login.service
   eduwisp-start-config riapri
   # Pannello web di gestione (ADR-0033): stesse reti di SSH, certificato proprio.
   python3 -c 'import json, sys; print(json.dumps({"porta": 9443, "reti": [sys.argv[1]], "nome": sys.argv[2], "sito": sys.argv[2]}))' \
-    "$AMMINISTRAZIONE" "$SITO" > /etc/eduwisp-gestione/conf.json
-  chmod 0644 /etc/eduwisp-gestione/conf.json
-  PANNELLO=$(eduwisp-gestione certificato)
-  systemctl enable --now eduwisp-gestione.service
+    "$AMMINISTRAZIONE" "$SITO" > /etc/eduwisp-management/conf.json
+  chmod 0644 /etc/eduwisp-management/conf.json
+  PANNELLO=$(eduwisp-management certificato)
+  systemctl enable --now eduwisp-management.service
   PORTA=$(sshd -T | awk '$1 == "port" {print $2; exit}')
   IMPRONTA=$(ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub | awk '{print $2}')
   # Istruzioni del primo accesso: le toglie eduwisp-start-config quando è concluso.
   mkdir -p /etc/issue.d
-  cat > /etc/issue.d/eduwisp-primo-accesso.issue <<F
+  cat > /etc/issue.d/eduwisp-first-login.issue <<F
 PRIMO ACCESSO entro 24 ore, dalla rete di amministrazione:  ssh -p $PORTA root@$IP
 Impronta del server (ED25519): $IMPRONTA
 Scaduto? Entra qui come root e scrivi: eduwisp-start-config riapri

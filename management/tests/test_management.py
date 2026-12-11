@@ -13,7 +13,7 @@ import urllib.parse
 import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-import eduwisp_gestione as G  # noqa: E402
+import eduwisp_management as G  # noqa: E402
 
 SEGRETO = base64.b32encode(b"12345678901234567890").decode()
 
@@ -210,14 +210,14 @@ def test_percorso_completo(dal_vivo):
     assert codice == 303 and intestazioni["Location"] == "/accesso" and "Set-Cookie" not in intestazioni
     codice, intestazioni, _ = chiedi(porta, "POST", "/accesso", {"utente": "admin", "password": "password-installatore", "csrf": csrf}, csrf_cookie)
     assert codice == 303 and intestazioni["Location"] == "/"
-    sessione = [p for p in biscotti(intestazioni).split("; ") if p.startswith("eduwisp-gestione=")][0]
+    sessione = [p for p in biscotti(intestazioni).split("; ") if p.startswith("eduwisp-management=")][0]
     # Prima di tutto il primo accesso: lo stato del server non si vede.
-    assert chiedi(porta, "GET", "/", cookie=sessione)[1]["Location"] == "/primo-accesso"
-    codice, _, testo = chiedi(porta, "GET", "/primo-accesso", cookie=sessione)
+    assert chiedi(porta, "GET", "/", cookie=sessione)[1]["Location"] == "/first-login"
+    codice, _, testo = chiedi(porta, "GET", "/first-login", cookie=sessione)
     assert codice == 200 and "Primo accesso" in testo
     s = G.Richiesta.pannello.sessione(sessione.split("=", 1)[1])
     nuovo = G.codice_totp(s["segreto"], int(time.time() // 30))
-    codice, intestazioni, _ = chiedi(porta, "POST", "/primo-accesso", {"nuova": "nuova-password-1", "ripetuta": "nuova-password-1",
+    codice, intestazioni, _ = chiedi(porta, "POST", "/first-login", {"nuova": "nuova-password-1", "ripetuta": "nuova-password-1",
                                                                        "codice": nuovo, "csrf": s["csrf"]}, sessione)
     assert codice == 303 and intestazioni["Location"] == "/accesso?fatto"
     assert chiedi(porta, "GET", "/", cookie=sessione)[0] == 303  # sessione chiusa
@@ -227,7 +227,7 @@ def test_percorso_completo(dal_vivo):
     dopo = G.codice_totp(s["segreto"], int(time.time() // 30) + 1)
     codice, intestazioni, _ = chiedi(porta, "POST", "/accesso", {"utente": "admin", "password": "nuova-password-1", "codice": dopo,
                                                                 "csrf": csrf_cookie.split("=", 1)[1]}, csrf_cookie)
-    sessione = [p for p in biscotti(intestazioni).split("; ") if p.startswith("eduwisp-gestione=")][0]
+    sessione = [p for p in biscotti(intestazioni).split("; ") if p.startswith("eduwisp-management=")][0]
     codice, _, testo = chiedi(porta, "GET", "/", cookie=sessione)
     assert codice == 200 and "Dati cifrati" in testo and "sola lettura" in testo
     assert chiedi(porta, "GET", "/../etc/passwd", cookie=sessione)[0] == 404

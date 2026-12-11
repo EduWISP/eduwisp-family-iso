@@ -1,6 +1,6 @@
 #!/bin/bash
 # Mette nel sistema da installare le comodità per chi lo amministra.
-# Uso (dalla costruzione della ISO): installa.sh <radice del sistema> [family|backup]
+# Uso (dalla costruzione della ISO): install.sh <radice del sistema> [family|backup]
 set -euo pipefail
 QUI=$(cd "$(dirname "$0")" && pwd)
 R=$1

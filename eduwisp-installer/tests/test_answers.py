@@ -5,7 +5,7 @@ import sys
 import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-import risposte as R  # noqa: E402
+import answers as R  # noqa: E402
 
 BUONE = dict(
     disco="/dev/vda", ip="192.168.1.29/24", gateway="192.168.1.1", dns="9.9.9.9 1.1.1.1",
@@ -16,7 +16,7 @@ BUONE = dict(
 )
 
 
-def test_risposte_buone():
+def test_answers_buone():
     assert [f(BUONE) for f in (R.disco, R.rete, R.sito, R.accesso, R.tang, R.amministratore)] == [""] * 6
     assert R.tang({**BUONE, "apertura": "tpm", "tang": ""}) == ""
     assert R.tang({**BUONE, "apertura": "mano", "tang": ""}) == ""
@@ -34,5 +34,5 @@ def test_risposte_buone():
     (R.amministratore, "email", "x"), (R.amministratore, "password", "corta"),
     (R.amministratore, "root2", "altra-password"), (R.disco, "disco", ""),
 ])
-def test_risposte_sbagliate(controllo, campo, valore):
+def test_answers_sbagliate(controllo, campo, valore):
     assert controllo({**BUONE, campo: valore})

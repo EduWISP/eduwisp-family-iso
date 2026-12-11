@@ -16,10 +16,10 @@ gi.require_version("Gdk", "3.0")
 gi.require_version("GdkPixbuf", "2.0")
 from gi.repository import Gdk, GdkPixbuf, GLib, Gtk  # noqa: E402
 
-import risposte as controlli  # noqa: E402
+import answers as checks  # noqa: E402
 
 QUI = os.path.dirname(os.path.abspath(__file__))
-MOTORE = os.environ.get("EDUWISP_MOTORE", os.path.join(QUI, "motore.py"))
+ENGINE = os.environ.get("EDUWISP_ENGINE", os.path.join(QUI, "engine.py"))
 APERTURA = {"tpm": "TPM di questo server", "tang": "servizio Tang {tang}", "mano": "a mano, con il codice a ogni avvio"}
 
 
@@ -180,7 +180,7 @@ class Installatore(Gtk.Window):
                    "che non sia esposta a Internet").set_sensitive(False)
         b.add(etichetta("TPM: i dati si aprono da soli solo su questo server; protegge il disco portato via da solo, non il server intero. "
                         "Su Proxmox serve «TPM State» v2.0 nella VM. Se l'apertura automatica non riesce, si usa il codice: "
-                        "eduwisp-dati, anche via SSH.", "spiega"))
+                        "eduwisp-data, anche via SSH.", "spiega"))
         b.add(etichetta("Dopo l'installazione entra dal tuo PC con ssh root@IP e la password di root che scegli nella prossima pagina. "
                         "Uno script ti farà cambiare la password e mettere la tua chiave SSH, poi spegnerà l'accesso con password. "
                         "Hai 24 ore; dopo si riapre solo dalla console.", "avviso"))
@@ -238,7 +238,7 @@ class Installatore(Gtk.Window):
         self.avanti.set_sensitive(passo != 6)
         self.avanti.set_label({6: "Cancella il disco e installa", 8: "Riavvia"}.get(passo, "Avanti"))
         if passo == 4 and not self.campi["amministrazione"].get_text():
-            self.campi["amministrazione"].set_text(controlli.rete_di(self.r["ip"]))
+            self.campi["amministrazione"].set_text(checks.rete_di(self.r["ip"]))
         if passo != 5:
             self.mostra_password.set_active(False)  # lasciando la pagina le password tornano nascoste
         if passo == 6:
@@ -261,15 +261,15 @@ class Installatore(Gtk.Window):
 
     def prosegui(self, _):
         self.leggi()
-        controllo = {1: controlli.disco, 2: controlli.rete, 3: controlli.sito, 4: controlli.accesso, 5: controlli.amministratore}.get(self.passo)
+        controllo = {1: checks.disco, 2: checks.rete, 3: checks.sito, 4: checks.accesso, 5: checks.amministratore}.get(self.passo)
         errore = controllo(self.r) if controllo else ""
         if self.passo == 4 and not errore:
-            errore = controlli.tang(self.r)
+            errore = checks.tang(self.r)
         if self.passo == 8:
             if self.r["verifica"].lower() != self.codice[-5:]:
                 errore = "Non corrisponde: ricontrolla il codice che hai scritto."
             else:
-                subprocess.run([MOTORE, "riavvia"], check=False)
+                subprocess.run([ENGINE, "riavvia"], check=False)
                 return
         if errore:
             self.errore.set_text(errore)
@@ -280,7 +280,7 @@ class Installatore(Gtk.Window):
 
     def lavora(self):
         """Le risposte passano al motore su stdin: mai sulla riga di comando."""
-        p = subprocess.Popen([MOTORE, "installa"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        p = subprocess.Popen([ENGINE, "installa"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
         p.stdin.write(json.dumps(self.r))
         p.stdin.close()
         ultimo = {}
@@ -299,7 +299,7 @@ class Installatore(Gtk.Window):
 
     def finito(self, esito, ultimo):
         if esito or not ultimo.get("codice"):
-            self.errore.set_text("Installazione non riuscita: " + ultimo.get("testo", "errore sconosciuto") + "  Registro: /var/log/eduwisp-installatore.log")
+            self.errore.set_text("Installazione non riuscita: " + ultimo.get("testo", "errore sconosciuto") + "  Registro: /var/log/eduwisp-installer.log")
             return
         self.codice = ultimo["codice"]
         self.etichetta_codice.set_text(self.codice)
@@ -308,7 +308,7 @@ class Installatore(Gtk.Window):
         s = ultimo.get("sblocco", "")
         if s.startswith("non riuscito"):
             comando = "tpm" if self.r["apertura"] == "tpm" else self.r["tang"]
-            self.errore_sblocco.set_text("Apertura automatica NON collegata (" + s[len("non riuscito: "):] + "). Dopo il primo accesso usa: eduwisp-dati collega " + comando)
+            self.errore_sblocco.set_text("Apertura automatica NON collegata (" + s[len("non riuscito: "):] + "). Dopo il primo accesso usa: eduwisp-data collega " + comando)
         for k in ("password", "password2", "root", "root2"):
             self.campi[k].set_text("")
             self.r[k] = ""
