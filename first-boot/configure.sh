@@ -76,10 +76,20 @@ v = {
     "eduwisp_android_dpc_apk": "",
     "eduwisp_android_student_app_apk": "",
     "eduwisp_android_dpc": {"component_name": "", "download_url": "", "signature_checksum": ""},
+    # Difesa in profondità: CrowdSec (ADR-0025). Server indipendente = è lui il bordo,
+    # quindi rileva, decide (LAPI locale) e BLOCCA in locale, con protezione reale attiva.
+    # Reti private e crawler legittimi sono in whitelist: la LAN di casa non viene bloccata.
+    "eduwisp_crowdsec_enabled": True,
+    "eduwisp_crowdsec_is_lapi": True,
+    "eduwisp_crowdsec_lapi_listen": "127.0.0.1",
+    "eduwisp_crowdsec_bouncer_local": True,
+    "eduwisp_crowdsec_enforce": True,
 }
 if leggi("esposizione") == "proxy":
     v["eduwisp_proxy_addresses"] = [leggi("proxy")]
     v["eduwisp_proxy_only"] = True
+    # Dietro proxy il bordo è il proxy: qui solo rilevamento, il blocco lo fa il proxy.
+    v["eduwisp_crowdsec_bouncer_local"] = False
 json.dump(v, sys.stdout)
 P
 
