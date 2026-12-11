@@ -79,7 +79,7 @@ class Installatore(Gtk.Window):
         segno = GdkPixbuf.Pixbuf.new_from_file_at_scale(os.path.join(QUI, "eduwisp-mark.svg"), 84, 84, True)
         lato.pack_start(Gtk.Image(pixbuf=segno, halign=Gtk.Align.START), False, False, 0)
         lato.pack_start(etichetta("EduWISP", "marca"), False, False, 0)
-        lato.pack_start(etichetta("Family · alpha"), False, False, 0)
+        lato.pack_start(etichetta("Family · beta"), False, False, 0)
         self.voci = [etichetta(p) for p in self.PASSI]
         for i, v in enumerate(self.voci):
             lato.pack_start(v, False, False, 10 if i == 0 else 0)
@@ -124,7 +124,7 @@ class Installatore(Gtk.Window):
     def benvenuto(self, b):
         b.add(etichetta("Questo programma installa il server del controllo familiare EduWISP."))
         b.add(etichetta("Ti servono: un indirizzo IP libero, un dominio e la connessione a Internet."))
-        b.add(etichetta("Versione alpha: usa solo dati di esempio, mai dati veri di minori.", "avviso"))
+        b.add(etichetta("Versione beta: usa solo dati di esempio, mai dati veri di minori.", "avviso"))
 
     def disco(self, b):
         b.add(etichetta("Il disco scelto verrà cancellato. Il sistema resta in chiaro e si avvia da solo; i dati delle famiglie vanno in una parte cifrata. Prima c'è un'ultima conferma.", "avviso"))

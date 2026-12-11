@@ -2,6 +2,8 @@
 
 ## Non rilasciato / Unreleased
 
+- Passaggio a **beta** (1.0.0-beta.1), allineata ad app e piattaforma; restano gli avvisi «non per la produzione» e «solo dati di esempio». / *Moved to beta (1.0.0-beta.1), aligned with apps and platform; non-production and example-data warnings remain.*
+
 - Nomi tecnici in inglese: file, cartelle, moduli, comandi, servizi e percorsi ora in inglese (`build.sh`, `first-boot/`, `management/`, `administration/`, `eduwisp-installer/`, `branding/`, comandi `eduwisp-data`/`eduwisp-management`); la prosa e i messaggi restano in italiano. / *Technical names (files, dirs, modules, commands, services, paths) are now in English; Italian prose and messages unchanged.*
 - Versione alpha: installatore grafico guidato, disco cifrato con codice generato, rete manuale, reverse proxy facoltativo, installazione automatica al primo avvio. / *Alpha: guided graphical installer, encrypted disk with generated code, automatic first boot.*
 - Primo accesso SSH obbligatorio: nuova password, chiave provata, poi solo chiave; scade dopo 24 ore. / *Mandatory first SSH login: new password, tested key, then keys only; expires after 24 hours.*

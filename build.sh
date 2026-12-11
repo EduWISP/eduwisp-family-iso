@@ -10,7 +10,7 @@ SPECCHIO=${SPECCHIO:-http://deb.debian.org/debian}
 SICUREZZA=${SICUREZZA:-http://security.debian.org/debian-security}
 [ "$(id -u)" = 0 ] || { echo "Serve root." >&2; exit 1; }
 export SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-$(date +%s)}
-VERSIONE=$(date +%Y%m%d)-alpha
+VERSIONE=$(date +%Y%m%d)-beta
 OUT="$QUI/output/eduwisp-family-$VERSIONE-amd64.iso"
 [ ! -e "$OUT" ] || { echo "Esiste già: $OUT" >&2; exit 1; }
 L=$(mktemp -d "$QUI/lavoro.XXXXXX"); trap 'rm -rf "${L:?}"' EXIT
@@ -75,11 +75,11 @@ set color_normal=light-gray/black
 set color_highlight=white/blue
 set menu_color_normal=white/black
 set menu_color_highlight=white/blue
-menuentry 'Installa EduWISP Family (alpha)' {
+menuentry 'Installa EduWISP Family (beta)' {
   linux /live/vmlinuz boot=live noprompt noeject eduwisp.installer quiet
   initrd /live/initrd.img
 }
-menuentry 'Installa EduWISP Family (alpha), grafica semplice' {
+menuentry 'Installa EduWISP Family (beta), grafica semplice' {
   linux /live/vmlinuz boot=live noprompt noeject eduwisp.installer nomodeset quiet
   initrd /live/initrd.img
 }

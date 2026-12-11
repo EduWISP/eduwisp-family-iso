@@ -13,7 +13,7 @@ leggi() { cat "$R/$1" 2>/dev/null || true; }
 dmesg -n 1 || true
 kill -s SIGRTMIN+21 1 || true
 clear 2>/dev/null || true
-echo "EduWISP Family, versione alpha: installazione in corso (circa 10 minuti)."
+echo "EduWISP Family, versione beta: installazione in corso (circa 10 minuti)."
 echo "Registro: $REGISTRO"
 
 for _ in $(seq 1 30); do curl -fsS --max-time 5 -o /dev/null https://github.com && break; sleep 4; done
@@ -57,7 +57,7 @@ def leggi(nome):
 
 v = {
     "eduwisp_domains": [leggi("sito")],
-    "eduwisp_environment_notice": "Versione alpha: solo dati di esempio, mai dati veri",
+    "eduwisp_environment_notice": "Versione beta: solo dati di esempio, mai dati veri",
     "eduwisp_family_instance_separate": True,
     "eduwisp_demo_data": False,
     "eduwisp_admin_networks": [leggi("amministrazione")],
@@ -117,7 +117,7 @@ Scaduto? Entra qui come root e scrivi: eduwisp-start-config riapri
 F
   cat > /etc/issue <<F
 
-EduWISP Family (alpha)   https://$SITO   IP $IP
+EduWISP Family (beta)   https://$SITO   IP $IP
 Solo dati di esempio. Certificato autofirmato: il browser avvisa e le app non si collegano.
 Codice dei dati: /root/EDUWISP-CODICI.txt (copialo fuori dal server)
 Apertura dei dati all'avvio: $SBLOCCO

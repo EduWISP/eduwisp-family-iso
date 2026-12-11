@@ -6,9 +6,9 @@
 
 Immagine avviabile con un installatore grafico guidato: cifra i dati e installa il server del controllo familiare EduWISP su Debian 13.
 
-> 🧪 **Versione alpha, non per la produzione.** Solo dati di esempio, mai dati veri di minori.
+> 🧪 **Versione beta, non per la produzione.** Solo dati di esempio, mai dati veri di minori.
 
-🇬🇧 *Bootable image with a guided graphical installer: encrypts the disk and installs the EduWISP family control server on Debian 13. **Alpha, not for production: example data only.** The installer is in Italian for now.*
+🇬🇧 *Bootable image with a guided graphical installer: encrypts the disk and installs the EduWISP family control server on Debian 13. **Beta, not for production: example data only.** The installer is in Italian for now.*
 
 ## Installare / Install
 
