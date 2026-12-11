@@ -34,7 +34,7 @@ jobs:
           retention-days: 7
           compression-level: 0
 
-  pubblica:
+  publish:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: build
     runs-on: ubuntu-latest
