@@ -315,7 +315,7 @@ class Installatore(Gtk.Window):
         self.etichetta_codice = Gtk.Label(selectable=False)
         self.etichetta_codice.get_style_context().add_class("codice")
         b.add(self.etichetta_codice)
-        b.add(etichetta("Una copia è in /root/EDUWISP-CODICI.txt, dentro la parte cifrata.", "spiega"))
+        b.add(etichetta("Una copia è in /root/EDUWISP-CREDENZIALI.txt (chiave e credenziali), dentro la parte cifrata.", "spiega"))
         self.pannello = etichetta("", "spiega")
         b.add(self.pannello)
         self.errore_sblocco = etichetta("", "errore")

@@ -198,8 +198,8 @@ def qualcuno_aspetta():
 
 
 def codice_del_disco():
-    testo = leggi("/root/EDUWISP-CODICI.txt")
-    if testo and input("\nMostro il codice dei dati cifrati, per copiarlo fuori dal server? [s/N] ").strip().lower() in ("s", "si", "sì"):
+    testo = leggi("/root/EDUWISP-CREDENZIALI.txt")
+    if testo and input("\nMostro le credenziali di questo server, per copiarle fuori dal server? [s/N] ").strip().lower() in ("s", "si", "sì"):
         print("\n" + testo)
 
 
