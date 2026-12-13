@@ -25,12 +25,42 @@ INSTALLA = "/run/live/medium/eduwisp/installa"
 REGISTRO = "/var/log/eduwisp-installer.log"
 ALFABETO = "abcdefghjkmnpqrstuvwxyz23456789"  # senza caratteri che si confondono
 DATI = "/srv/dati"
-# Tutto ciò che dice qualcosa sulle famiglie sta nella partizione cifrata (montato sopra il sistema).
-CARTELLE = ["var/lib/postgresql", "var/lib/valkey", "var/lib/eduwisp", "var/lib/eduwisp-install", "etc/eduwisp", "etc/ssl/eduwisp",
-            "opt/eduwisp", "var/cache/nginx", "var/backups/eduwisp", "var/log/nginx", "var/log/postgresql", "var/log/suricata",
-            "var/log/valkey", "var/log/journal"]
-SERVIZI = ["postgresql", "postgresql@", "valkey-server", "nginx", "suricata", "eduwisp", "eduwisp-worker", "eduwisp-beat",
-           "eduwisp-backup", "eduwisp-backup-verify", "eduwisp-first-boot"]
+ISTANZE = ("school", "family")  # server applicativi, nomi delle istanze (ADR-0036)
+
+
+def _unici(seq):
+    return list(dict.fromkeys(seq))
+
+
+def cartelle(comp):
+    """Cartelle che vanno sulla partizione cifrata: tutto ciò che contiene dati, per i componenti scelti.
+    Montate sopra il sistema, così a dati chiusi il server parte ma i servizi restano fermi."""
+    c = ["var/lib/eduwisp-install", "etc/ssl/eduwisp", "var/log/journal"]
+    if "school" in comp or "family" in comp:
+        c += ["var/lib/postgresql", "var/lib/valkey", "var/log/valkey", "var/log/postgresql",
+              "var/cache/nginx", "var/log/nginx", "var/log/suricata"]
+        for i in ISTANZE:
+            if i in comp:
+                c += [f"opt/{i}", f"etc/{i}", f"var/lib/{i}", f"var/backups/{i}"]
+    if "proxy" in comp:
+        c += ["var/log/nginx", "etc/crowdsec", "var/lib/crowdsec"]
+    # Il Backup tiene gli archivi sul disco dedicato gestito dal ruolo; qui solo registri.
+    return _unici(c)
+
+
+def unita(comp):
+    """Unità che non devono partire finché i dati non sono aperti (ConditionPathIsMountPoint=/srv/dati)."""
+    s = ["eduwisp-first-boot"]
+    if "school" in comp or "family" in comp:
+        s += ["postgresql", "postgresql@", "valkey-server", "nginx", "suricata"]
+        for i in ISTANZE:
+            if i in comp:
+                s += [i, f"{i}-worker", f"{i}-beat", f"{i}-backup", f"{i}-backup-verify"]
+    if "proxy" in comp:
+        s += ["nginx", "crowdsec"]
+    if "backup" in comp:
+        s += ["eduwisp-borg-compact"]
+    return _unici(s)
 
 
 def di(percento, testo, **altro):
@@ -117,7 +147,7 @@ def copia_sistema():
     os.chmod(T, 0o755)
 
 
-def monta_dati():
+def monta_dati(cart):
     """Le cartelle riservate passano sulla partizione cifrata, con il contenuto che il sistema aveva già."""
     os.makedirs(T + DATI, mode=0o711, exist_ok=True)
     esegui("mount", "-o", "nodev,nosuid", "/dev/mapper/eduwisp_dati", T + DATI)
@@ -125,7 +155,7 @@ def monta_dati():
     # A dati chiusi fail2ban cerca comunque il registro di nginx: il file vuoto sta sotto, sul sistema.
     os.makedirs(T + "/var/log/nginx", exist_ok=True)
     open(T + "/var/log/nginx/access.log", "a").close()
-    for c in CARTELLE:
+    for c in cart:
         sotto, sopra = f"{T}/{c}", f"{T}{DATI}/{c}"
         os.makedirs(sotto, exist_ok=True)
         if not os.path.exists(sopra):
@@ -138,14 +168,14 @@ def monta_dati():
     os.chmod(T + "/etc/ssl/eduwisp", 0o700)
 
 
-def configura(r, p):
+def configura(r, p, cart):
     r["scheda"] = scheda_di_rete()
     uuid = {k: leggi("blkid", "-s", "UUID", "-o", "value", p[k]) for k in ("efi", "sistema", "dati")}
     pid_swap = leggi("blkid", "-s", "PARTUUID", "-o", "value", p["swap"])
     scrivi("/etc/crypttab", f"cswap PARTUUID={pid_swap} /dev/urandom swap,cipher=aes-xts-plain64,size=512\n", 0o600)
     scrivi("/etc/fstab", f"UUID={uuid['sistema']} / ext4 errors=remount-ro 0 1\nUUID={uuid['efi']} /boot/efi vfat umask=0077 0 1\n"
            "/dev/mapper/cswap none swap sw 0 0\n")
-    scrivi("/etc/eduwisp-data.conf", f"DISCO=/dev/disk/by-uuid/{uuid['dati']}\nCARTELLE=\"{' '.join(CARTELLE)}\"\n")
+    scrivi("/etc/eduwisp-data.conf", f"DISCO=/dev/disk/by-uuid/{uuid['dati']}\nCARTELLE=\"{' '.join(cart)}\"\n")
     nome = r["sito"].split(".")[0]
     scrivi("/etc/hostname", r["sito"] + "\n")
     scrivi("/etc/hosts", f"127.0.0.1 localhost\n{r['ip'].split('/')[0]} {r['sito']} {nome}\n::1 localhost ip6-localhost ip6-loopback\n")
@@ -202,7 +232,7 @@ def avvio_del_sistema(disco):
     dentro("ssh-keygen", "-A")
     os.makedirs(T + "/boot/grub", exist_ok=True)
     esegui("cp", "-r", T + "/usr/share/eduwisp/grub", T + "/boot/grub/eduwisp")
-    scrivi("/etc/default/grub", 'GRUB_DEFAULT=0\nGRUB_TIMEOUT=3\nGRUB_DISTRIBUTOR="EduWISP Family"\n'
+    scrivi("/etc/default/grub", 'GRUB_DEFAULT=0\nGRUB_TIMEOUT=3\nGRUB_DISTRIBUTOR="EduWISP"\n'
            'GRUB_CMDLINE_LINUX_DEFAULT="quiet splash"\nGRUB_CMDLINE_LINUX=""\nGRUB_DISABLE_OS_PROBER=true\n'
            "GRUB_GFXMODE=1024x768,auto\nGRUB_THEME=/boot/grub/eduwisp/theme.txt\n")
     dentro("update-initramfs", "-u", "-k", "all")
@@ -213,7 +243,7 @@ def avvio_del_sistema(disco):
     dentro("update-grub")
 
 
-def servizi(r, codice, sblocco):
+def servizi(r, codice, sblocco, serv):
     """Apertura dei dati a ogni avvio, primo avvio e risposte (queste solo sui dati cifrati)."""
     esegui("cp", "-r", INSTALLA, T + "/opt/eduwisp-install")
     pa = T + "/opt/eduwisp-install/first-boot"
@@ -221,15 +251,23 @@ def servizi(r, codice, sblocco):
     esegui("install", "-m", "0755", pa + "/eduwisp-data", T + "/usr/local/sbin/eduwisp-data")
     for u in ("eduwisp-first-boot.service", "eduwisp-data.service"):
         esegui("install", "-m", "0644", f"{pa}/{u}", T + "/etc/systemd/system/" + u)
-    for s in SERVIZI:
+    for s in serv:
         scrivi(f"/etc/systemd/system/{s}.service.d/10-eduwisp-data.conf", "[Unit]\nConditionPathIsMountPoint=/srv/dati\n")
     dentro("systemctl", "enable", "eduwisp-data.service", "eduwisp-first-boot.service")
     # Pannello di gestione (ADR-0033): utente admin con la password di root, da cambiare al primo accesso.
     dentro("/usr/local/sbin/eduwisp-management", "utente", "iniziale", "admin", ingresso=r["root"] + "\n")
     base = "/var/lib/eduwisp-install/risposte"
     os.makedirs(T + base, mode=0o700, exist_ok=True)
-    for k in ("sito", "esposizione", "proxy", "amministrazione", "porta", "apertura", "tang", "email", "utente", "password"):
-        scrivi(f"{base}/{k}", r[k], 0o600)
+    # Risposte sempre presenti; i campi per-componente solo se c'è quel componente.
+    for k in ("componenti", "sito", "esposizione", "proxy", "amministrazione", "porta", "apertura", "tang", "email", "utente", "password"):
+        scrivi(f"{base}/{k}", str(r.get(k, "")), 0o600)
+    for k in ("sito_scuola", "sito_famiglia", "demo", "bk_disk"):
+        if r.get(k):
+            scrivi(f"{base}/{k}", str(r[k]), 0o600)
+    for k in ("rp_sites", "bk_clients"):
+        if r.get(k):
+            # Liste: il configure.sh le rilegge come JSON.
+            scrivi(f"{base}/{k}", r[k] if isinstance(r[k], str) else json.dumps(r[k]), 0o600)
     scrivi(f"{base}/sblocco", sblocco, 0o600)
     scrivi("/var/lib/eduwisp-install/EDUWISP-CODICI.txt", "EduWISP - codici di questo server\n\n"
            f"Dati cifrati (serve se l'apertura automatica non funziona): {codice}\n\n"
@@ -258,27 +296,31 @@ def installa():
     r = json.load(sys.stdin)
     r.setdefault("tang", "")
     r.setdefault("apertura", "tang" if r["tang"] else "mano")
-    for controllo in (checks.disco, checks.rete, checks.sito, checks.accesso, checks.tang, checks.amministratore):
+    r.setdefault("componenti", "school family")  # compatibilità con l'ISO solo-app
+    for controllo in (checks.componenti, checks.disco, checks.rete, checks.sito, checks.accesso,
+                      checks.tang, checks.amministratore, checks.proxy_siti, checks.backup_disco):
         errore = controllo(r)
         if errore:
             di(0, errore)
             return 1
+    comp = r["componenti"].split()
+    cart, serv = cartelle(comp), unita(comp)
     codice = "-".join("".join(secrets.choice(ALFABETO) for _ in range(5)) for _ in range(5))
     try:
         di(5, "Preparazione del disco e cifratura dei dati")
         p = prepara_disco(r["disco"], codice)
         di(20, "Copia del sistema")
         copia_sistema()
-        monta_dati()
+        monta_dati(cart)
         di(65, "Rete e nome del server")
-        configura(r, p)
+        configura(r, p, cart)
         di(70, "Apertura automatica dei dati")
         apertura = sblocco(r, p, codice)
         di(75, "Avvio del sistema")
         avvio_del_sistema(r["disco"])
         dentro("chpasswd", ingresso=f"root:{r['root']}\n")
         di(92, "Ultimi passi")
-        servizi(r, codice, apertura)
+        servizi(r, codice, apertura, serv)
         esegui("sync")
         chiudi_disco()
     except (subprocess.CalledProcessError, OSError, RuntimeError) as e:
