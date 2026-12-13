@@ -1,7 +1,8 @@
-# Changelog — eduwisp-family-iso
+# Changelog — eduwisp-iso
 
 ## Non rilasciato / Unreleased
 
+- ISO unica: scelta dei componenti all'installazione (Scuola e/o Famiglia insieme; Proxy o Backup su macchina dedicata); rinomina da «EduWISP Family» a «EduWISP» (menu, installatore, file, volume). Pacchetto dei ruoli `ansible-eduwisp`, `ansible-eduwisp-proxy`, `ansible-eduwisp-backup`. / *Unified ISO with component selection (School and/or Family together; Proxy or Backup dedicated); renamed to EduWISP.*
 - Passaggio a **beta** (1.0.0-beta.1), allineata ad app e piattaforma; restano gli avvisi «non per la produzione» e «solo dati di esempio». / *Moved to beta (1.0.0-beta.1), aligned with apps and platform; non-production and example-data warnings remain.*
 
 - Nomi tecnici in inglese: file, cartelle, moduli, comandi, servizi e percorsi ora in inglese (`build.sh`, `first-boot/`, `management/`, `administration/`, `eduwisp-installer/`, `branding/`, comandi `eduwisp-data`/`eduwisp-management`); la prosa e i messaggi restano in italiano. / *Technical names (files, dirs, modules, commands, services, paths) are now in English; Italian prose and messages unchanged.*

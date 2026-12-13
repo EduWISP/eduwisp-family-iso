@@ -1,4 +1,4 @@
-# Privacy — eduwisp-family-iso
+# Privacy — eduwisp-iso
 
 L'installatore non invia dati a EduWISP. Si collega solo a Debian, GitHub, PyPI e al servizio di regole di Suricata per scaricare il software; se lo chiedi, scarica le chiavi pubbliche di un utente GitHub.
 

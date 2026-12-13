@@ -247,6 +247,19 @@ class Installatore(Gtk.Window):
         self.box_proxy.set_visible("proxy" in comp)
         self.box_backup.set_visible("backup" in comp)
         self.box_esposizione.set_visible(app)
+        # Il disco di sistema (scelto prima) non può essere anche quello degli archivi.
+        if "backup" in comp:
+            sistema = os.path.realpath(self.r.get("disco", "")) if self.r.get("disco") else None
+            primo_libero = None
+            for g, dev in self.backup_scelte:
+                uguale = sistema is not None and os.path.realpath(dev) == sistema
+                g.set_visible(not uguale)
+                if uguale and g.get_active():
+                    g.set_active(False)
+                if not uguale and primo_libero is None:
+                    primo_libero = g
+            if primo_libero is not None and not any(g.get_active() for g, _ in self.backup_scelte if g.get_visible()):
+                primo_libero.set_active(True)
 
     def proxy_siti_lista(self):
         buf = self.proxy_siti.get_buffer()
