@@ -13,7 +13,8 @@ SPECCHIO=${SPECCHIO:-http://deb.debian.org/debian}
 SICUREZZA=${SICUREZZA:-http://security.debian.org/debian-security}
 [ "$(id -u)" = 0 ] || { echo "Serve root." >&2; exit 1; }
 export SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-$(date +%s)}
-VERSIONE=$(date +%Y%m%d)-beta
+# Versione: dal tag del rilascio (VERSION), altrimenti la data per le prove.
+VERSIONE=${VERSION:-$(date +%Y%m%d)}
 OUT="$QUI/output/eduwisp-$VERSIONE-amd64.iso"
 [ ! -e "$OUT" ] || { echo "Esiste già: $OUT" >&2; exit 1; }
 L=$(mktemp -d "$QUI/lavoro.XXXXXX"); trap 'rm -rf "${L:?}"' EXIT
