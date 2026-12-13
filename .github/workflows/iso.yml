@@ -35,6 +35,8 @@ jobs:
           BACKUP_ROLE: /tmp/ansible-eduwisp-backup
         run: |
           export PROXY_COMMIT="$(cat ROLE_PROXY)" BACKUP_COMMIT="$(cat ROLE_BACKUP)"
+          # Da un tag v* la versione è quella del rilascio (senza la «v»); altrimenti la data.
+          case "$GITHUB_REF" in refs/tags/v*) export VERSION="${GITHUB_REF_NAME#v}";; esac
           ./build.sh /tmp/ansible-eduwisp "$(cat ROLE)"
       - uses: actions/upload-artifact@v4
         with:
