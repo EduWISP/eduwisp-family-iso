@@ -38,7 +38,7 @@ def cartelle(comp):
     c = ["var/lib/eduwisp-install", "etc/ssl/eduwisp", "var/log/journal"]
     if "school" in comp or "family" in comp:
         c += ["var/lib/postgresql", "var/lib/valkey", "var/log/valkey", "var/log/postgresql",
-              "var/cache/nginx", "var/log/nginx", "var/log/suricata"]
+              "var/cache/nginx", "var/log/nginx", "var/log/suricata", "etc/letsencrypt"]
         for i in ISTANZE:
             if i in comp:
                 c += [f"opt/{i}", f"etc/{i}", f"var/lib/{i}", f"var/backups/{i}"]
@@ -264,7 +264,8 @@ def servizi(r, codice, sblocco, serv):
     # Risposte sempre presenti; i campi per-componente solo se c'è quel componente.
     for k in ("componenti", "sito", "esposizione", "proxy", "amministrazione", "porta", "apertura", "tang", "email", "utente", "password"):
         scrivi(f"{base}/{k}", str(r.get(k, "")), 0o600)
-    for k in ("sito_scuola", "sito_famiglia", "demo"):
+    for k in ("sito_scuola", "sito_famiglia", "demo", "tls_metodo", "tls_cert", "tls_key",
+              "acme_email", "dns_provider", "dns_credenziali"):
         if r.get(k):
             scrivi(f"{base}/{k}", str(r[k]), 0o600)
     for k in ("rp_sites", "bk_clients"):
@@ -304,7 +305,7 @@ def installa():
     r.setdefault("apertura", "tang" if r["tang"] else "mano")
     r.setdefault("componenti", "school family")  # compatibilità con l'ISO solo-app
     for controllo in (checks.componenti, checks.disco, checks.rete, checks.sito, checks.accesso,
-                      checks.tang, checks.amministratore, checks.proxy_siti):
+                      checks.tang, checks.amministratore, checks.proxy_siti, checks.certificato):
         errore = controllo(r)
         if errore:
             di(0, errore)

@@ -61,3 +61,30 @@ def test_componenti_e_per_componente():
 ])
 def test_answers_sbagliate(controllo, campo, valore):
     assert controllo({**BUONE, campo: valore})
+
+
+CERT_PEM = "-----BEGIN CERTIFICATE-----\nMIIabc\n-----END CERTIFICATE-----\n"
+CERT_KEY = "-----BEGIN PRIVATE KEY-----\nMIIxyz\n-----END PRIVATE KEY-----\n"
+
+
+def test_certificato():
+    # Autofirmato (predefinito) sempre valido; componenti non-app ignorati.
+    assert R.certificato(BUONE) == ""
+    assert R.certificato({**BUONE, "tls_metodo": "autofirmato"}) == ""
+    assert R.certificato(PROXY) == "" and R.certificato(BACKUP) == ""
+    assert R.certificato({**BUONE, "tls_metodo": "boh"})
+    # Carica: servono certificato e chiave in PEM.
+    assert R.certificato({**BUONE, "tls_metodo": "carica"})
+    assert R.certificato({**BUONE, "tls_metodo": "carica", "tls_cert": CERT_PEM, "tls_key": "xxx"})
+    assert R.certificato({**BUONE, "tls_metodo": "carica", "tls_cert": CERT_PEM, "tls_key": CERT_KEY}) == ""
+    # HTTP-01: email valida e server raggiungibile (non proxy/interna).
+    assert R.certificato({**BUONE, "tls_metodo": "http01", "acme_email": "x"})
+    assert R.certificato({**BUONE, "tls_metodo": "http01", "acme_email": "a@b.co"})  # esposizione=proxy
+    assert R.certificato({**BUONE, "esposizione": "pubblico", "tls_metodo": "http01", "acme_email": "a@b.co"}) == ""
+    assert R.certificato({**BUONE, "esposizione": "interna", "tls_metodo": "http01", "acme_email": "a@b.co"})
+    # DNS-01: provider valido e credenziali presenti (va bene anche dietro proxy).
+    base = {**BUONE, "tls_metodo": "dns01", "acme_email": "a@b.co"}
+    assert R.certificato(base)                                   # manca provider
+    assert R.certificato({**base, "dns_provider": "pippo"})      # provider sconosciuto
+    assert R.certificato({**base, "dns_provider": "cloudflare"}) # mancano credenziali
+    assert R.certificato({**base, "dns_provider": "cloudflare", "dns_credenziali": "dns_cloudflare_api_token = xyz"}) == ""

@@ -7,6 +7,10 @@ import json
 import re
 
 NOME = re.compile(r"([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}")
+EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+
+METODI_TLS = ("autofirmato", "carica", "http01", "dns01")
+PROVIDER_DNS = ("rfc2136", "cloudflare", "route53", "google", "desec", "infomaniak")
 
 def _ip(testo):
     try:
@@ -131,7 +135,7 @@ def tang(r):
 
 
 def amministratore(r):
-    if not re.fullmatch(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", r["email"]):
+    if not EMAIL.fullmatch(r["email"]):
         return "Email non valida."
     if not re.fullmatch(r"[a-z][a-z0-9._-]{2,30}", r["utente"]):
         return "Nome utente: da 3 a 31 caratteri, lettere minuscole, numeri, punto e trattini."
@@ -142,6 +146,38 @@ def amministratore(r):
             return f"Le due password di {nome} sono diverse."
     if r["password"] == r["root"]:
         return "Usa due password diverse per EduWISP e per root."
+    return ""
+
+
+def certificato(r):
+    """Come ottenere il certificato HTTPS dei server applicativi (Scuola/Famiglia)."""
+    c = set(r.get("componenti", "").split())
+    if not (c & {"school", "family"}):
+        return ""
+    m = r.get("tls_metodo", "autofirmato")
+    if m not in METODI_TLS:
+        return "Scegli come ottenere il certificato HTTPS."
+    if m == "autofirmato":
+        return ""
+    if m == "carica":
+        if "BEGIN CERTIFICATE" not in r.get("tls_cert", ""):
+            return "Certificato: incolla il certificato completo (catena, formato PEM)."
+        if "PRIVATE KEY" not in r.get("tls_key", ""):
+            return "Chiave privata: incolla la chiave (formato PEM)."
+        return ""
+    if not EMAIL.fullmatch(r.get("acme_email", "")):
+        return "Let's Encrypt: scrivi un'email valida per gli avvisi di scadenza."
+    if m == "http01":
+        if r.get("esposizione") == "proxy":
+            return "HTTP-01 non funziona dietro un reverse proxy: usa DNS-01 o carica un certificato."
+        if r.get("esposizione") == "interna":
+            return "HTTP-01 richiede che il server sia raggiungibile da Internet: usa DNS-01 o carica un certificato."
+        return ""
+    # dns01
+    if r.get("dns_provider", "") not in PROVIDER_DNS:
+        return "DNS-01: scegli il provider DNS."
+    if not r.get("dns_credenziali", "").strip():
+        return "DNS-01: incolla le credenziali del provider (vedi l'aiuto del campo)."
     return ""
 
 

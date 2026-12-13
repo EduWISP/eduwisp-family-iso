@@ -199,6 +199,31 @@ class Installatore(Gtk.Window):
         parent.add(box)
         return box
 
+    def _area(self):
+        """TextView incorniciato per testi lunghi (certificati, credenziali). Restituisce (vista, cornice)."""
+        vista = Gtk.TextView(monospace=True, wrap_mode=Gtk.WrapMode.CHAR)
+        rotella = Gtk.ScrolledWindow(min_content_height=90, hexpand=True)
+        rotella.add(vista)
+        cornice = Gtk.Frame()
+        cornice.add(rotella)
+        return (vista, cornice)
+
+    def _testo(self, area):
+        buf = area[0].get_buffer()
+        return buf.get_text(buf.get_start_iter(), buf.get_end_iter(), False)
+
+    def tls_metodo(self):
+        return next(k for g, k in self.tls if g.get_active())
+
+    def dns_provider_scelto(self):
+        return next(k for g, k in self.dns_prov if g.get_active())
+
+    def aggiorna_tls(self):
+        m = self.tls_metodo()
+        self.box_carica.set_visible(m == "carica")
+        self.box_acme.set_visible(m in ("http01", "dns01"))
+        self.box_dns.set_visible(m == "dns01")
+
     def sito(self, b):
         self.campo(b, "sito", "Nome del server (FQDN)", aiuto="Nome di questa macchina, per esempio eduwisp.example.org")
         # Gruppi mostrati/nascosti in vai() secondo i componenti scelti.
@@ -231,6 +256,44 @@ class Installatore(Gtk.Window):
             self.box_esposizione.add(g)
         self.campo(self.box_esposizione, "proxy", "Indirizzo IP del reverse proxy", aiuto="Inoltra TLS con il protocollo PROXY alla porta 8443").set_sensitive(False)
 
+        # Certificato HTTPS dei server applicativi (Scuola/Famiglia).
+        self.box_cert = self._box(b)
+        self.box_cert.add(etichetta("Certificato HTTPS (Scuola/Famiglia)"))
+        self.tls = []
+        g = None
+        for chiave, t in (("autofirmato", "Autofirmato (solo per prove: il browser avvisa, le app non si collegano)"),
+                          ("carica", "Carica un certificato che ho gia"),
+                          ("http01", "Let's Encrypt - verifica HTTP (server raggiungibile da Internet sulla porta 80)"),
+                          ("dns01", "Let's Encrypt - verifica DNS (anche dietro proxy/NAT, o certificato wildcard)")):
+            g = Gtk.RadioButton.new_with_label_from_widget(g, t)
+            g.connect("toggled", lambda *_: self.aggiorna_tls())
+            self.tls.append((g, chiave))
+            self.box_cert.add(g)
+        self.tls[0][0].set_active(True)
+        self.box_carica = self._box(self.box_cert)
+        self.box_carica.add(etichetta("Certificato completo (catena, formato PEM):"))
+        self.tls_cert = self._area()
+        self.box_carica.add(self.tls_cert[1])
+        self.box_carica.add(etichetta("Chiave privata (formato PEM):"))
+        self.tls_key = self._area()
+        self.box_carica.add(self.tls_key[1])
+        self.box_acme = self._box(self.box_cert)
+        self.campo(self.box_acme, "acme_email", "Email per Let's Encrypt (avvisi di scadenza)")
+        self.box_dns = self._box(self.box_cert)
+        self.box_dns.add(etichetta("Provider DNS:"))
+        self.dns_prov = []
+        g = None
+        for chiave in checks.PROVIDER_DNS:
+            g = Gtk.RadioButton.new_with_label_from_widget(g, chiave)
+            self.dns_prov.append((g, chiave))
+            self.box_dns.add(g)
+        self.dns_prov[0][0].set_active(True)
+        self.box_dns.add(etichetta("Credenziali del provider, come le vuole certbot (una per riga). Esempi - "
+                                   "rfc2136: dns_rfc2136_server, dns_rfc2136_port, dns_rfc2136_name, dns_rfc2136_secret, dns_rfc2136_algorithm; "
+                                   "cloudflare: dns_cloudflare_api_token; route53: le variabili AWS; desec/infomaniak/google: il relativo token o file.", "spiega"))
+        self.dns_cred = self._area()
+        self.box_dns.add(self.dns_cred[1])
+
     def mostra_campi_server(self):
         """Mostra solo i campi che servono ai componenti scelti."""
         comp = self.componenti_attivi()
@@ -240,6 +303,9 @@ class Installatore(Gtk.Window):
         self.box_proxy.set_visible("proxy" in comp)
         self.box_backup.set_visible("backup" in comp)
         self.box_esposizione.set_visible(app)
+        self.box_cert.set_visible(app)
+        if app:
+            self.aggiorna_tls()
 
     def proxy_siti_lista(self):
         buf = self.proxy_siti.get_buffer()
@@ -366,6 +432,10 @@ class Installatore(Gtk.Window):
         if "school" in comp or "family" in comp:
             e = {"interna": "solo rete interna", "pubblico": "IP pubblico", "proxy": "reverse proxy " + self.r["proxy"]}[self.r["esposizione"]]
             righe.append(f"Esposizione: {e}")
+        if "school" in comp or "family" in comp:
+            tlsnomi = {"autofirmato": "autofirmato (prove)", "carica": "caricato",
+                       "http01": "Let's Encrypt (HTTP-01)", "dns01": "Let's Encrypt (DNS-01)"}
+            righe.append(f"Certificato: {tlsnomi.get(self.r.get('tls_metodo', 'autofirmato'))}")
         righe += ["", f"Server: {self.r['sito']}", f"SSH: porta {self.r['porta']}, da {self.r['amministrazione']}",
                   f"Apertura dei dati: {APERTURA[self.r['apertura']].format(**self.r)}", "",
                   f"Amministratore: {self.r['utente']} ({self.r['email']})"]
@@ -380,6 +450,11 @@ class Installatore(Gtk.Window):
         self.r["componenti"] = " ".join(self.componenti_attivi())
         self.r["demo"] = "sì" if self.demo.get_active() else ""
         self.r["rp_sites"] = json.dumps(self.proxy_siti_lista())
+        self.r["tls_metodo"] = self.tls_metodo()
+        self.r["tls_cert"] = self._testo(self.tls_cert)
+        self.r["tls_key"] = self._testo(self.tls_key)
+        self.r["dns_provider"] = self.dns_provider_scelto()
+        self.r["dns_credenziali"] = self._testo(self.dns_cred)
 
     def prosegui(self, _):
         self.leggi()
@@ -389,6 +464,8 @@ class Installatore(Gtk.Window):
         errore = controllo(self.r) if controllo else ""
         if self.passo == self.p("Server") and not errore:
             errore = checks.proxy_siti(self.r)
+        if self.passo == self.p("Server") and not errore:
+            errore = checks.certificato(self.r)
         if self.passo == self.p("Accesso") and not errore:
             errore = checks.tang(self.r)
         if self.passo == self.p("Codice dei dati"):
