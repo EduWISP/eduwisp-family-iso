@@ -3,6 +3,7 @@
 """Controllo delle risposte, senza grafica: ogni funzione restituisce il messaggio di errore o ""."""
 
 import ipaddress
+import json
 import re
 
 NOME = re.compile(r"([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}")
@@ -32,13 +33,76 @@ def rete(r):
     return ""
 
 
+COMPONENTI = ("school", "family", "proxy", "backup")
+
+
+def componenti(r):
+    """Cosa installa questa macchina. Scuola e Famiglia stanno insieme (server app, multi-istanza);
+    Proxy e Backup vanno su una macchina dedicata, ciascuno da solo (ADR-0024, ADR-0036)."""
+    c = r.get("componenti", "").split()
+    if not c or any(x not in COMPONENTI for x in c):
+        return "Scegli almeno un componente da installare."
+    s = set(c)
+    if "backup" in s and s != {"backup"}:
+        return "Il Backup va su una macchina dedicata: installalo da solo."
+    if "proxy" in s and s & {"school", "family"}:
+        return "Il Proxy va su una macchina dedicata: installalo da solo."
+    return ""
+
+
+def _dominio(nome, valore):
+    if not NOME.fullmatch(valore) or len(valore) > 253:
+        return f"Dominio {nome}: scrivilo completo e in minuscolo, per esempio {nome}.example.org."
+    return ""
+
+
 def sito(r):
+    # Nome (FQDN) del server: usato per hostname, rete e certificato.
     if not NOME.fullmatch(r["sito"]) or len(r["sito"]) > 253:
-        return "Dominio: scrivilo completo e in minuscolo, per esempio family.example.org."
+        return "Nome del server: scrivilo completo e in minuscolo, per esempio eduwisp.example.org."
     if r["esposizione"] not in ("pubblico", "proxy", "interna"):
         return "Scegli come si raggiunge il server."
     if r["esposizione"] == "proxy" and (_ip(r["proxy"]) is None or r["proxy"] == r["ip"].split("/")[0]):
         return "Reverse proxy: scrivi il suo indirizzo IP, diverso da quello di questo server."
+    c = set(r.get("componenti", "").split())
+    if "school" in c and (e := _dominio("scuola", r.get("sito_scuola", ""))):
+        return e
+    if "family" in c and (e := _dominio("famiglia", r.get("sito_famiglia", ""))):
+        return e
+    if "school" in c and "family" in c and r.get("sito_scuola") == r.get("sito_famiglia"):
+        return "Scuola e Famiglia devono avere due domini diversi."
+    return ""
+
+
+def proxy_siti(r):
+    """Siti pubblicati dal Proxy: ogni backend con nome, indirizzo, porta e domini (unici)."""
+    if "proxy" not in r.get("componenti", "").split():
+        return ""
+    try:
+        siti = json.loads(r.get("rp_sites", "") or "[]")
+    except ValueError:
+        return "Siti del proxy: elenco non valido."
+    if not siti:
+        return "Proxy: aggiungi almeno un sito da pubblicare (nome, indirizzo, domini)."
+    domini = []
+    for s in siti:
+        if not s.get("name") or _ip(s.get("address", "")) is None or not s.get("domains"):
+            return "Proxy: ogni sito vuole nome, indirizzo IP e almeno un dominio."
+        if not 1 <= int(s.get("port", 8443)) <= 65535:
+            return "Proxy: la porta di un sito non è valida."
+        domini += s["domains"]
+    if len(domini) != len(set(domini)):
+        return "Proxy: lo stesso dominio è su più siti."
+    return ""
+
+
+def backup_disco(r):
+    """Backup: disco dati dedicato per gli archivi (identificativo stabile, mai lo stesso del sistema)."""
+    if "backup" not in r.get("componenti", "").split():
+        return ""
+    d = r.get("bk_disk", "")
+    if not d.startswith("/dev/") or d == r.get("disco"):
+        return "Backup: scegli un secondo disco per gli archivi, diverso da quello del sistema."
     return ""
 
 

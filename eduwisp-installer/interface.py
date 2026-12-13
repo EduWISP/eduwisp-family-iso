@@ -1,7 +1,7 @@
 #!/usr/bin/python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 Michele Salerno e i contributori di EduWISP
-"""Installatore grafico di EduWISP Family: fa le domande e passa le risposte al motore."""
+"""Installatore grafico di EduWISP: fa le domande e passa le risposte al motore."""
 
 import json
 import os
@@ -61,11 +61,29 @@ def dischi():
     d = json.loads(subprocess.run(
         ["lsblk", "-bdJo", "PATH,SIZE,MODEL,TYPE,RO,FSTYPE,LABEL"], capture_output=True, text=True, check=True).stdout)
     return [x for x in d["blockdevices"] if x["type"] == "disk" and not x["ro"] and int(x["size"]) >= 20 * 10**9
-            and x["label"] != "EDUWISP_FAMILY" and not x["path"].startswith(("/dev/zram", "/dev/loop"))]
+            and x["label"] != "EDUWISP" and not x["path"].startswith(("/dev/zram", "/dev/loop"))]
+
+
+def stabile(dev):
+    """Percorso stabile del disco (by-id, poi by-path): il nome /dev/vdX può cambiare a ogni avvio.
+    Serve al Backup, che deve ritrovare lo stesso disco (il ruolo rifiuta /dev/sdX)."""
+    import glob
+    for base in ("/dev/disk/by-id", "/dev/disk/by-path"):
+        for link in sorted(glob.glob(base + "/*")):
+            try:
+                if os.path.realpath(link) == os.path.realpath(dev):
+                    return link
+            except OSError:
+                pass
+    return dev
 
 
 class Installatore(Gtk.Window):
-    PASSI = ["Benvenuto", "Disco", "Rete", "Sito", "Accesso", "Amministratore", "Riepilogo", "Installazione", "Codice dei dati"]
+    PASSI = ["Benvenuto", "Componenti", "Disco", "Rete", "Server", "Accesso", "Amministratore", "Riepilogo", "Installazione", "Codice dei dati"]
+
+    def p(self, nome):
+        """Indice di un passo dal nome: niente numeri fissi, così aggiungere pagine non rompe nulla."""
+        return self.PASSI.index(nome)
 
     def __init__(self):
         super().__init__(title="EduWISP")
@@ -79,7 +97,7 @@ class Installatore(Gtk.Window):
         segno = GdkPixbuf.Pixbuf.new_from_file_at_scale(os.path.join(QUI, "eduwisp-mark.svg"), 84, 84, True)
         lato.pack_start(Gtk.Image(pixbuf=segno, halign=Gtk.Align.START), False, False, 0)
         lato.pack_start(etichetta("EduWISP", "marca"), False, False, 0)
-        lato.pack_start(etichetta("Family · beta"), False, False, 0)
+        lato.pack_start(etichetta("beta"), False, False, 0)
         self.voci = [etichetta(p) for p in self.PASSI]
         for i, v in enumerate(self.voci):
             lato.pack_start(v, False, False, 10 if i == 0 else 0)
@@ -103,7 +121,7 @@ class Installatore(Gtk.Window):
         tutto.pack_start(destra, True, True, 0)
         self.add(tutto)
         self.set_default(self.avanti)
-        for i, crea in enumerate([self.benvenuto, self.disco, self.rete, self.sito, self.accesso,
+        for i, crea in enumerate([self.benvenuto, self.componenti, self.disco, self.rete, self.sito, self.accesso,
                                   self.amministratore, self.riepilogo, self.installazione, self.mostra_codice]):
             b = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
             b.pack_start(etichetta(self.PASSI[i], "titolo"), False, False, 0)
@@ -122,9 +140,40 @@ class Installatore(Gtk.Window):
         return e
 
     def benvenuto(self, b):
-        b.add(etichetta("Questo programma installa il server del controllo familiare EduWISP."))
+        b.add(etichetta("Questo programma installa un server EduWISP."))
         b.add(etichetta("Ti servono: un indirizzo IP libero, un dominio e la connessione a Internet."))
         b.add(etichetta("Versione beta: usa solo dati di esempio, mai dati veri di minori.", "avviso"))
+
+    COMPONENTI = [
+        ("school", "Scuola", "Il server della scuola: registro, dispositivi, app Studente."),
+        ("family", "Famiglia", "Il controllo familiare: posizione e uso dei telefoni dei figli."),
+        ("proxy", "Proxy (bordo)", "Il reverse proxy che pubblica gli altri server su Internet. Da solo, su una macchina dedicata."),
+        ("backup", "Backup", "L'archivio cifrato dei backup. Da solo, su una macchina dedicata."),
+    ]
+
+    def componenti(self, b):
+        b.add(etichetta("Cosa installa questa macchina?"))
+        b.add(etichetta("Scuola e Famiglia possono stare insieme sulla stessa macchina. Proxy e Backup "
+                        "vanno ognuno su una macchina dedicata.", "spiega"))
+        self.componenti_scelte = {}
+        for chiave, nome, aiuto in self.COMPONENTI:
+            c = Gtk.CheckButton(label=nome)
+            c.connect("toggled", lambda *_: self.aggiorna_componenti())
+            b.add(c)
+            b.add(etichetta(aiuto, "spiega"))
+            self.componenti_scelte[chiave] = c
+        self.componenti_scelte["school"].set_active(True)
+        self.componenti_scelte["family"].set_active(True)
+
+    def componenti_attivi(self):
+        return [k for k, c in self.componenti_scelte.items() if c.get_active()]
+
+    def aggiorna_componenti(self):
+        """Proxy e Backup escludono tutto il resto: li rende esclusivi mentre si clicca."""
+        attivi = self.componenti_attivi()
+        solo = next((k for k in ("backup", "proxy") if k in attivi), None)
+        for k, c in self.componenti_scelte.items():
+            c.set_sensitive(solo is None or k == solo)
 
     def disco(self, b):
         b.add(etichetta("Il disco scelto verrà cancellato. Il sistema resta in chiaro e si avvia da solo; i dati delle famiglie vanno in una parte cifrata. Prima c'è un'ultima conferma.", "avviso"))
@@ -145,17 +194,72 @@ class Installatore(Gtk.Window):
         self.campo(b, "gateway", "Gateway", aiuto="Per esempio 192.168.1.1")
         self.campo(b, "dns", "Server DNS", "9.9.9.9 1.1.1.1")
 
+    def _box(self, parent):
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        parent.add(box)
+        return box
+
     def sito(self, b):
-        self.campo(b, "sito", "Dominio", aiuto="L'indirizzo da aprire nel browser e nelle app, per esempio family.example.org")
-        b.add(etichetta("Come si raggiunge il server da Internet?"))
+        self.campo(b, "sito", "Nome del server (FQDN)", aiuto="Nome di questa macchina, per esempio eduwisp.example.org")
+        # Gruppi mostrati/nascosti in vai() secondo i componenti scelti.
+        self.box_scuola = self._box(b)
+        self.campo(self.box_scuola, "sito_scuola", "Dominio della Scuola", aiuto="Da aprire nel browser e nelle app, per esempio scuola.example.org")
+        self.demo = Gtk.CheckButton(label="Importa i dati di esempio (istituto dimostrativo)")
+        self.box_scuola.add(self.demo)
+        self.box_famiglia = self._box(b)
+        self.campo(self.box_famiglia, "sito_famiglia", "Dominio della Famiglia", aiuto="Per esempio famiglia.example.org")
+        # Proxy: siti pubblicati, uno per riga: nome indirizzo porta dominio1,dominio2
+        self.box_proxy = self._box(b)
+        self.box_proxy.add(etichetta("Siti pubblicati dal proxy, uno per riga:  nome  indirizzo  porta  domini"))
+        self.proxy_siti = Gtk.TextView(monospace=True)
+        self.proxy_siti.get_buffer().set_text("scuola 10.0.0.19 8443 scuola.example.org\nfamiglia 10.0.0.21 8443 famiglia.example.org")
+        cornice = Gtk.Frame()
+        cornice.add(self.proxy_siti)
+        self.box_proxy.add(cornice)
+        # Backup: disco dedicato per gli archivi.
+        self.box_backup = self._box(b)
+        self.box_backup.add(etichetta("Secondo disco per gli archivi del backup:"))
+        self.backup_scelte = []
+        gruppo = None
+        for d in dischi():
+            t = f"{d['path']}   {int(d['size']) / 10**9:.0f} GB   {(d['model'] or '').strip()}"
+            gruppo = Gtk.RadioButton.new_with_label_from_widget(gruppo, t)
+            self.backup_scelte.append((gruppo, stabile(d["path"])))
+            self.box_backup.add(gruppo)
+        # Esposizione (solo per i server applicativi).
+        self.box_esposizione = self._box(b)
+        self.box_esposizione.add(etichetta("Come si raggiunge il server da Internet?"))
         self.esposizione = []
         g = None
         for chiave, t in (("interna", "Solo rete interna (prova)"), ("proxy", "Dietro un reverse proxy"), ("pubblico", "Ha un IP pubblico")):
             g = Gtk.RadioButton.new_with_label_from_widget(g, t)
             g.connect("toggled", lambda *_: self.campi["proxy"].set_sensitive(self.esposto() == "proxy"))
             self.esposizione.append((g, chiave))
-            b.add(g)
-        self.campo(b, "proxy", "Indirizzo IP del reverse proxy", aiuto="Inoltra TLS con il protocollo PROXY alla porta 8443").set_sensitive(False)
+            self.box_esposizione.add(g)
+        self.campo(self.box_esposizione, "proxy", "Indirizzo IP del reverse proxy", aiuto="Inoltra TLS con il protocollo PROXY alla porta 8443").set_sensitive(False)
+
+    def mostra_campi_server(self):
+        """Mostra solo i campi che servono ai componenti scelti."""
+        comp = self.componenti_attivi()
+        app = "school" in comp or "family" in comp
+        self.box_scuola.set_visible("school" in comp)
+        self.box_famiglia.set_visible("family" in comp)
+        self.box_proxy.set_visible("proxy" in comp)
+        self.box_backup.set_visible("backup" in comp)
+        self.box_esposizione.set_visible(app)
+
+    def proxy_siti_lista(self):
+        buf = self.proxy_siti.get_buffer()
+        testo = buf.get_text(buf.get_start_iter(), buf.get_end_iter(), False)
+        siti = []
+        for riga in testo.split("\n"):
+            parti = riga.split()
+            if len(parti) < 4:
+                continue
+            nome, indirizzo, porta, domini = parti[0], parti[1], parti[2], parti[3]
+            siti.append({"name": nome, "address": indirizzo,
+                         "port": int(porta) if porta.isdecimal() else porta, "domains": domini.split(",")})
+        return siti
 
     def esposto(self):
         return next(k for g, k in self.esposizione if g.get_active())
@@ -228,29 +332,51 @@ class Installatore(Gtk.Window):
     # --- navigazione ----------------------------------------------------------------------
     def vai(self, passo):
         self.passo = passo
+        install, riep, codice = self.p("Installazione"), self.p("Riepilogo"), self.p("Codice dei dati")
         for i, v in enumerate(self.voci):
             (v.get_style_context().add_class if i == passo else v.get_style_context().remove_class)("qui")
         self.errore.set_text("")
-        self.indietro.set_visible(0 < passo < 7)
-        self.avanti.set_visible(passo != 7)
-        if passo != 7:
-            self.set_default(self.avanti)  # nascosto al passo 7, perde il ruolo di predefinito
-        self.avanti.set_sensitive(passo != 6)
-        self.avanti.set_label({6: "Cancella il disco e installa", 8: "Riavvia"}.get(passo, "Avanti"))
-        if passo == 4 and not self.campi["amministrazione"].get_text():
+        self.indietro.set_visible(0 < passo < install)
+        self.avanti.set_visible(passo != install)
+        if passo != install:
+            self.set_default(self.avanti)  # nascosto in Installazione, perde il ruolo di predefinito
+        self.avanti.set_sensitive(passo != riep)
+        self.avanti.set_label({riep: "Cancella il disco e installa", codice: "Riavvia"}.get(passo, "Avanti"))
+        if passo == self.p("Server"):
+            self.mostra_campi_server()
+        if passo == self.p("Accesso") and not self.campi["amministrazione"].get_text():
             self.campi["amministrazione"].set_text(checks.rete_di(self.r["ip"]))
-        if passo != 5:
+        if passo != self.p("Amministratore"):
             self.mostra_password.set_active(False)  # lasciando la pagina le password tornano nascoste
-        if passo == 6:
+        if passo == riep:
             self.conferma.set_active(False)
-            e = {"interna": "solo rete interna", "pubblico": "IP pubblico", "proxy": "reverse proxy " + self.r["proxy"]}[self.r["esposizione"]]
-            self.testo_riepilogo.set_text(
-                f"Disco da cancellare: {self.r['disco']}\n\nIndirizzo: {self.r['ip']}   Gateway: {self.r['gateway']}\nDNS: {self.r['dns']}\n\n"
-                f"Sito: https://{self.r['sito']}   ({e})\n\nSSH: porta {self.r['porta']}, da {self.r['amministrazione']}\nApertura dei dati: {APERTURA[self.r['apertura']].format(**self.r)}\n\nAmministratore: {self.r['utente']} ({self.r['email']})\n")
+            self.testo_riepilogo.set_text(self.riassunto())
         self.pagine.set_visible_child_name(str(passo))
         # Si può fare tutto da tastiera: il cursore parte dal primo campo della pagina.
-        primo = {2: "ip", 3: "sito", 4: "amministrazione", 5: "email", 8: "verifica"}.get(passo)
-        (self.campi[primo] if primo else self.conferma if passo == 6 else self.avanti).grab_focus()
+        primo = {self.p("Rete"): "ip", self.p("Server"): "sito", self.p("Accesso"): "amministrazione",
+                 self.p("Amministratore"): "email", codice: "verifica"}.get(passo)
+        (self.campi[primo] if primo else self.conferma if passo == riep else self.avanti).grab_focus()
+
+    def riassunto(self):
+        comp = self.componenti_attivi()
+        nomi = ", ".join(n for k, n, _ in self.COMPONENTI if k in comp)
+        righe = [f"Componenti: {nomi}", "", f"Disco da cancellare: {self.r['disco']}", "",
+                 f"Indirizzo: {self.r['ip']}   Gateway: {self.r['gateway']}", f"DNS: {self.r['dns']}", ""]
+        if "school" in comp:
+            righe.append(f"Scuola: https://{self.r['sito_scuola']}" + ("   (con dati di esempio)" if self.r.get("demo") else ""))
+        if "family" in comp:
+            righe.append(f"Famiglia: https://{self.r['sito_famiglia']}")
+        if "proxy" in comp:
+            righe.append(f"Proxy: {len(self.proxy_siti_lista())} siti pubblicati")
+        if "backup" in comp:
+            righe.append(f"Backup: archivi su {self.r.get('bk_disk', '?')}")
+        if "school" in comp or "family" in comp:
+            e = {"interna": "solo rete interna", "pubblico": "IP pubblico", "proxy": "reverse proxy " + self.r["proxy"]}[self.r["esposizione"]]
+            righe.append(f"Esposizione: {e}")
+        righe += ["", f"Server: {self.r['sito']}", f"SSH: porta {self.r['porta']}, da {self.r['amministrazione']}",
+                  f"Apertura dei dati: {APERTURA[self.r['apertura']].format(**self.r)}", "",
+                  f"Amministratore: {self.r['utente']} ({self.r['email']})"]
+        return "\n".join(righe)
 
     def leggi(self):
         self.r.update({k: (e.get_text() if k in ("password", "password2", "root", "root2") else e.get_text().strip())
@@ -258,14 +384,22 @@ class Installatore(Gtk.Window):
         self.r["disco"] = next((p for g, p in self.scelte if g.get_active()), "")
         self.r["esposizione"] = self.esposto()
         self.r["apertura"] = self.aperto()
+        self.r["componenti"] = " ".join(self.componenti_attivi())
+        self.r["demo"] = "sì" if self.demo.get_active() else ""
+        self.r["bk_disk"] = next((p for g, p in self.backup_scelte if g.get_active()), "")
+        self.r["rp_sites"] = json.dumps(self.proxy_siti_lista())
 
     def prosegui(self, _):
         self.leggi()
-        controllo = {1: checks.disco, 2: checks.rete, 3: checks.sito, 4: checks.accesso, 5: checks.amministratore}.get(self.passo)
+        controllo = {self.p("Componenti"): checks.componenti, self.p("Disco"): checks.disco,
+                     self.p("Rete"): checks.rete, self.p("Server"): checks.sito,
+                     self.p("Accesso"): checks.accesso, self.p("Amministratore"): checks.amministratore}.get(self.passo)
         errore = controllo(self.r) if controllo else ""
-        if self.passo == 4 and not errore:
+        if self.passo == self.p("Server") and not errore:
+            errore = checks.proxy_siti(self.r) or checks.backup_disco(self.r)
+        if self.passo == self.p("Accesso") and not errore:
             errore = checks.tang(self.r)
-        if self.passo == 8:
+        if self.passo == self.p("Codice dei dati"):
             if self.r["verifica"].lower() != self.codice[-5:]:
                 errore = "Non corrisponde: ricontrolla il codice che hai scritto."
             else:
@@ -275,7 +409,7 @@ class Installatore(Gtk.Window):
             self.errore.set_text(errore)
             return
         self.vai(self.passo + 1)
-        if self.passo == 7:
+        if self.passo == self.p("Installazione"):
             threading.Thread(target=self.lavora, daemon=True).start()
 
     def lavora(self):

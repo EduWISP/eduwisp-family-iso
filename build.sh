@@ -6,15 +6,19 @@
 set -euo pipefail
 QUI=$(cd "$(dirname "$0")" && pwd)
 ROLE=$1 COMMIT=${2:-HEAD}
+# Ruoli dei componenti Proxy e Backup (ISO unica): percorso e commit dall'ambiente.
+PROXY_ROLE=${PROXY_ROLE:-} PROXY_COMMIT=${PROXY_COMMIT:-HEAD}
+BACKUP_ROLE=${BACKUP_ROLE:-} BACKUP_COMMIT=${BACKUP_COMMIT:-HEAD}
 SPECCHIO=${SPECCHIO:-http://deb.debian.org/debian}
 SICUREZZA=${SICUREZZA:-http://security.debian.org/debian-security}
 [ "$(id -u)" = 0 ] || { echo "Serve root." >&2; exit 1; }
 export SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-$(date +%s)}
 VERSIONE=$(date +%Y%m%d)-beta
-OUT="$QUI/output/eduwisp-family-$VERSIONE-amd64.iso"
+OUT="$QUI/output/eduwisp-$VERSIONE-amd64.iso"
 [ ! -e "$OUT" ] || { echo "Esiste già: $OUT" >&2; exit 1; }
 L=$(mktemp -d "$QUI/lavoro.XXXXXX"); trap 'rm -rf "${L:?}"' EXIT
-mkdir -p "$QUI/output" "$L/iso/live" "$L/iso/eduwisp/install/ansible-eduwisp" "$L/iso/boot/grub"
+mkdir -p "$QUI/output" "$L/iso/live" "$L/iso/eduwisp/install/ansible-eduwisp" \
+  "$L/iso/eduwisp/install/ansible-eduwisp-proxy" "$L/iso/eduwisp/install/ansible-eduwisp-backup" "$L/iso/boot/grub"
 
 FONTI=("deb $SPECCHIO trixie main non-free-firmware" "deb $SPECCHIO trixie-updates main non-free-firmware" "deb $SICUREZZA trixie-security main non-free-firmware")
 COMUNI=linux-image-amd64,systemd-sysv,dbus,udev,kmod,iproute2,ifupdown,locales,console-setup,keyboard-configuration,cryptsetup,lvm2,ca-certificates
@@ -54,14 +58,25 @@ rm "$L/live.tar"
 cp "$L"/boot/vmlinuz-* "$L/iso/live/vmlinuz"
 cp "$L"/boot/initrd.img-* "$L/iso/live/initrd.img"
 
-echo "== ruolo e primo avvio"
+echo "== ruoli e primo avvio"
 git -c safe.directory='*' -C "$ROLE" archive "$COMMIT" | tar -x -C "$L/iso/eduwisp/install/ansible-eduwisp"
 cp -r "$QUI/first-boot" "$L/iso/eduwisp/install/"
-{ echo "EduWISP Family $VERSIONE"; echo "ansible-eduwisp $(git -c safe.directory='*' -C "$ROLE" rev-parse "$COMMIT")"; } > "$L/iso/eduwisp/install/version"
+{
+  echo "EduWISP $VERSIONE"
+  echo "ansible-eduwisp $(git -c safe.directory='*' -C "$ROLE" rev-parse "$COMMIT")"
+} > "$L/iso/eduwisp/install/version"
+# Ruoli dei componenti Proxy e Backup: senza di essi l'installatore non può offrirli.
+for comp in "proxy $PROXY_ROLE $PROXY_COMMIT" "backup $BACKUP_ROLE $BACKUP_COMMIT"; do
+  set -- $comp
+  nome=ansible-eduwisp-$1 dir=$2 commit=$3
+  [ -n "$dir" ] || { echo "Manca il ruolo $nome (variabile vuota)." >&2; exit 1; }
+  git -c safe.directory='*' -C "$dir" archive "$commit" | tar -x -C "$L/iso/eduwisp/install/$nome"
+  echo "$nome $(git -c safe.directory='*' -C "$dir" rev-parse "$commit")" >> "$L/iso/eduwisp/install/version"
+done
 
 cp -r "$QUI/branding/grub" "$L/iso/boot/grub/eduwisp"
 cat > "$L/iso/boot/grub/grub.cfg" <<'G'
-search --no-floppy --set=root --label EDUWISP_FAMILY
+search --no-floppy --set=root --label EDUWISP
 if [ "$grub_platform" = pc ]; then insmod all_video; insmod gfxterm; insmod png; insmod gfxmenu; fi
 # Con Secure Boot vale solo il carattere dentro il GRUB firmato.
 if loadfont unicode || loadfont /boot/grub/fonts/unicode.pf2; then
@@ -75,11 +90,11 @@ set color_normal=light-gray/black
 set color_highlight=white/blue
 set menu_color_normal=white/black
 set menu_color_highlight=white/blue
-menuentry 'Installa EduWISP Family (beta)' {
+menuentry 'Installa EduWISP (beta)' {
   linux /live/vmlinuz boot=live noprompt noeject eduwisp.installer quiet
   initrd /live/initrd.img
 }
-menuentry 'Installa EduWISP Family (beta), grafica semplice' {
+menuentry 'Installa EduWISP (beta), grafica semplice' {
   linux /live/vmlinuz boot=live noprompt noeject eduwisp.installer nomodeset quiet
   initrd /live/initrd.img
 }
@@ -96,7 +111,7 @@ mcopy -i "$L/esp.img" "$L/shim/mmx64.efi.signed" ::/EFI/BOOT/mmx64.efi
 mcopy -i "$L/esp.img" "$L/x86_64-efi-signed/gcdx64.efi.signed" ::/EFI/BOOT/grubx64.efi
 
 # BIOS con GRUB, UEFI con la partizione firmata qui sopra; la ISO si può scrivere anche su USB.
-grub-mkrescue -d /usr/lib/grub/i386-pc -o "$OUT" "$L/iso" -V EDUWISP_FAMILY \
+grub-mkrescue -d /usr/lib/grub/i386-pc -o "$OUT" "$L/iso" -V EDUWISP \
   -append_partition 2 0xef "$L/esp.img" -appended_part_as_gpt \
   -eltorito-alt-boot -e --interval:appended_partition_2:all:: -no-emul-boot 2>&1 | tail -3
 (cd "$QUI/output" && sha256sum "$(basename "$OUT")" > "$(basename "$OUT").sha256")

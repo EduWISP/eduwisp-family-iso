@@ -1,0 +1,117 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Michele Salerno e i contributori di EduWISP
+#
+# Primo avvio della ISO unica EduWISP: installa i componenti scelti nell'installatore.
+# Combinazioni valide (imposte da answers.py): Scuola e/o Famiglia (server app, sulla
+# stessa VM via multi-istanza, ADR-0036), oppure Proxy da solo, oppure Backup da solo.
+# Le risposte arrivano come extra-vars (-e @VARS.json): vedi first-boot/configure.sh.
+---
+- name: Scuola (server applicativo)
+  hosts: all
+  become: true
+  force_handlers: true
+  vars:
+    eduwisp_instance: school
+    eduwisp_domains: "{{ [sito_scuola] }}"
+    eduwisp_school_instance_separate: true
+    eduwisp_host_setup: true
+    eduwisp_valkey_db: 0
+    eduwisp_demo_data: "{{ demo_data | default(false) | bool }}"
+    eduwisp_environment_notice: "{{ environment_notice | default('') }}"
+    eduwisp_admin_networks: "{{ admin_networks }}"
+    eduwisp_fail2ban_ignoreip: "{{ admin_networks }}"
+    eduwisp_ssh_port: "{{ ssh_port | int }}"
+    eduwisp_ssh_allow_users: [root]
+    eduwisp_ssh_admin_only: true
+    eduwisp_admin_only_ports: [9443]
+    eduwisp_tls_certificate: "{{ tls_certificate }}"
+    eduwisp_tls_certificate_key: "{{ tls_certificate_key }}"
+    eduwisp_admin_user: "{{ admin_user }}"
+    eduwisp_admin_email: "{{ admin_email }}"
+    eduwisp_admin_password: "{{ admin_password }}"
+    # La scuola distribuisce il DPC e l'app Studente (vengono forniti a parte).
+    # CrowdSec: server indipendente = è lui il bordo, quindi LAPI locale e blocco locale,
+    # salvo che sia dietro un reverse proxy (allora blocca il proxy). ADR-0025.
+    eduwisp_crowdsec_enabled: true
+    eduwisp_crowdsec_is_lapi: true
+    eduwisp_crowdsec_lapi_listen: 127.0.0.1
+    eduwisp_crowdsec_bouncer_local: "{{ exposure != 'proxy' }}"
+    eduwisp_crowdsec_enforce: true
+    eduwisp_proxy_only: "{{ exposure == 'proxy' }}"
+    eduwisp_proxy_addresses: "{{ proxy_addresses | default([]) }}"
+  roles:
+    - role: ansible-eduwisp
+      when: "'school' in componenti"
+
+- name: Famiglia (server applicativo)
+  hosts: all
+  become: true
+  force_handlers: true
+  vars:
+    eduwisp_instance: family
+    eduwisp_domains: "{{ [sito_famiglia] }}"
+    eduwisp_family_instance_separate: true
+    # Se la scuola è sulla stessa VM, la preparazione dell'host l'ha già fatta lei.
+    eduwisp_host_setup: "{{ 'school' not in componenti }}"
+    eduwisp_valkey_db: "{{ 1 if 'school' in componenti else 0 }}"
+    eduwisp_demo_data: false
+    eduwisp_environment_notice: "{{ environment_notice | default('') }}"
+    eduwisp_admin_networks: "{{ admin_networks }}"
+    eduwisp_fail2ban_ignoreip: "{{ admin_networks }}"
+    eduwisp_ssh_port: "{{ ssh_port | int }}"
+    eduwisp_ssh_allow_users: [root]
+    eduwisp_ssh_admin_only: true
+    eduwisp_admin_only_ports: [9443]
+    eduwisp_tls_certificate: "{{ tls_certificate }}"
+    eduwisp_tls_certificate_key: "{{ tls_certificate_key }}"
+    eduwisp_admin_user: "{{ admin_user }}"
+    eduwisp_admin_email: "{{ admin_email }}"
+    eduwisp_admin_password: "{{ admin_password }}"
+    # Il server famiglia non distribuisce il DPC né l'app Studente: sono della scuola.
+    eduwisp_android_dpc_apk: ""
+    eduwisp_android_student_app_apk: ""
+    eduwisp_android_dpc: {component_name: "", download_url: "", signature_checksum: ""}
+    # CrowdSec: se la scuola è co-installata, la LAPI è la sua (porta locale); la famiglia
+    # è solo agente. Altrimenti LAPI propria. Blocco al bordo o locale come la scuola.
+    eduwisp_crowdsec_enabled: true
+    eduwisp_crowdsec_is_lapi: "{{ 'school' not in componenti }}"
+    eduwisp_crowdsec_lapi_listen: 127.0.0.1
+    eduwisp_crowdsec_bouncer_local: "{{ exposure != 'proxy' and 'school' not in componenti }}"
+    eduwisp_crowdsec_enforce: true
+    eduwisp_proxy_only: "{{ exposure == 'proxy' }}"
+    eduwisp_proxy_addresses: "{{ proxy_addresses | default([]) }}"
+  roles:
+    - role: ansible-eduwisp
+      when: "'family' in componenti"
+
+- name: Proxy (bordo)
+  hosts: all
+  become: true
+  force_handlers: true
+  vars:
+    eduwisp_rp_sites: "{{ rp_sites }}"
+    eduwisp_rp_admin_networks: "{{ admin_networks }}"
+    eduwisp_rp_fail2ban_ignoreip: "{{ admin_networks }}"
+    eduwisp_rp_ssh_port: "{{ ssh_port | int }}"
+    eduwisp_rp_admin_only_ports: [9443]
+    # CrowdSec: il proxy è il bordo stream/SNI, quindi qui il blocco nftables è efficace.
+    # Il bouncer tira le decisioni dalla LAPI degli app server. Chiave e URL via pannello/Ansible.
+    eduwisp_rp_crowdsec_enabled: true
+  roles:
+    - role: ansible-eduwisp-proxy
+      when: "'proxy' in componenti"
+
+- name: Backup (archivi)
+  hosts: all
+  become: true
+  force_handlers: true
+  vars:
+    eduwisp_bk_disk: "{{ bk_disk }}"
+    eduwisp_bk_clients: "{{ bk_clients | default([]) }}"
+    eduwisp_bk_admin_networks: "{{ admin_networks }}"
+    eduwisp_bk_fail2ban_ignoreip: "{{ admin_networks }}"
+    eduwisp_bk_ssh_port: "{{ ssh_port | int }}"
+    eduwisp_bk_admin_only_ports: [9443]
+  roles:
+    - role: ansible-eduwisp-backup
+      when: "'backup' in componenti"

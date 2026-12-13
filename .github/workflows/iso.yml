@@ -21,12 +21,21 @@ jobs:
           apt-get update
           apt-get install -y --no-install-recommends ca-certificates git mmdebstrap squashfs-tools grub-pc-bin grub-common xorriso mtools dosfstools
       - uses: actions/checkout@v4
-      - name: Ruolo al commit fissato
+      - name: Ruoli ai commit fissati
         run: |
           git clone -q https://github.com/EduWISP/ansible-eduwisp /tmp/ansible-eduwisp
+          git clone -q https://github.com/EduWISP/ansible-eduwisp-proxy /tmp/ansible-eduwisp-proxy
+          git clone -q https://github.com/EduWISP/ansible-eduwisp-backup /tmp/ansible-eduwisp-backup
           git -C /tmp/ansible-eduwisp cat-file -e "$(cat ROLE)^{commit}"
+          git -C /tmp/ansible-eduwisp-proxy cat-file -e "$(cat ROLE_PROXY)^{commit}"
+          git -C /tmp/ansible-eduwisp-backup cat-file -e "$(cat ROLE_BACKUP)^{commit}"
       - name: Costruisce la ISO
-        run: ./build.sh /tmp/ansible-eduwisp "$(cat ROLE)"
+        env:
+          PROXY_ROLE: /tmp/ansible-eduwisp-proxy
+          BACKUP_ROLE: /tmp/ansible-eduwisp-backup
+        run: |
+          export PROXY_COMMIT="$(cat ROLE_PROXY)" BACKUP_COMMIT="$(cat ROLE_BACKUP)"
+          ./build.sh /tmp/ansible-eduwisp "$(cat ROLE)"
       - uses: actions/upload-artifact@v4
         with:
           name: iso
@@ -50,7 +59,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
-          gh release create "$TAG" output/* --repo "$GITHUB_REPOSITORY" --prerelease --title "EduWISP Family $TAG" \
+          gh release create "$TAG" output/* --repo "$GITHUB_REPOSITORY" --prerelease --title "EduWISP $TAG" \
             --notes "Versione beta: solo dati di esempio, non per la produzione. Controlla l'impronta con: sha256sum -c *.sha256
 
           Beta: example data only, not for production."

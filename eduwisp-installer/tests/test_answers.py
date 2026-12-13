@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
+import json
 import os
 import sys
 
@@ -8,19 +9,47 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import answers as R  # noqa: E402
 
 BUONE = dict(
-    disco="/dev/vda", ip="192.168.1.29/24", gateway="192.168.1.1", dns="9.9.9.9 1.1.1.1",
-    sito="family.example.org", esposizione="proxy", proxy="192.168.1.28",
+    componenti="school family", disco="/dev/vda", ip="192.168.1.29/24", gateway="192.168.1.1", dns="9.9.9.9 1.1.1.1",
+    sito="eduwisp.example.org", sito_scuola="scuola.example.org", sito_famiglia="famiglia.example.org",
+    esposizione="proxy", proxy="192.168.1.28",
     amministrazione="192.168.1.0/24", porta="2400", apertura="tang", tang="http://192.168.1.28:7500",
     email="admin@example.org", utente="admin",
     password="password-uno-1", password2="password-uno-1", root="password-due-2", root2="password-due-2",
 )
 
+PROXY = dict(BUONE, componenti="proxy", rp_sites=json.dumps([
+    {"name": "scuola", "address": "10.0.0.19", "port": 8443, "domains": ["scuola.example.org"]}]))
+BACKUP = dict(BUONE, componenti="backup", bk_disk="/dev/vdb")
+
 
 def test_answers_buone():
-    assert [f(BUONE) for f in (R.disco, R.rete, R.sito, R.accesso, R.tang, R.amministratore)] == [""] * 6
+    assert [f(BUONE) for f in (R.componenti, R.disco, R.rete, R.sito, R.accesso, R.tang, R.amministratore)] == [""] * 7
     assert R.tang({**BUONE, "apertura": "tpm", "tang": ""}) == ""
     assert R.tang({**BUONE, "apertura": "mano", "tang": ""}) == ""
     assert R.rete_di("192.168.1.29/24") == "192.168.1.0/24"
+
+
+def test_componenti_e_per_componente():
+    import json as _j
+    assert R.componenti(BUONE) == "" and R.componenti(PROXY) == "" and R.componenti(BACKUP) == ""
+    assert R.componenti({**BUONE, "componenti": ""})          # vuoto
+    assert R.componenti({**BUONE, "componenti": "scuola"})    # nome inesistente
+    assert R.componenti({**BUONE, "componenti": "proxy family"})  # proxy non è esclusivo
+    assert R.componenti({**BUONE, "componenti": "backup school"})  # backup non è esclusivo
+    # domini dei server app obbligatori e diversi
+    assert R.sito({**BUONE, "sito_scuola": "nondominio"})
+    assert R.sito({**BUONE, "sito_famiglia": ""})
+    assert R.sito({**BUONE, "sito_scuola": "stesso.example.org", "sito_famiglia": "stesso.example.org"})
+    # proxy: almeno un sito, con campi e domini unici
+    assert R.proxy_siti({**PROXY, "rp_sites": "[]"})
+    assert R.proxy_siti({**PROXY, "rp_sites": _j.dumps([{"name": "x", "address": "non-ip", "domains": ["a.org"]}])})
+    assert R.proxy_siti({**PROXY, "rp_sites": _j.dumps([
+        {"name": "a", "address": "10.0.0.1", "port": 8443, "domains": ["d.org"]},
+        {"name": "b", "address": "10.0.0.2", "port": 8443, "domains": ["d.org"]}])})  # dominio ripetuto
+    # backup: serve un secondo disco, diverso dal sistema
+    assert R.backup_disco({**BACKUP, "bk_disk": ""})
+    assert R.backup_disco({**BACKUP, "bk_disk": "/dev/vda", "disco": "/dev/vda"})
+    assert R.backup_disco(BUONE) == ""  # senza il componente backup non si applica
 
 
 @pytest.mark.parametrize("controllo,campo,valore", [

@@ -13,7 +13,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: pip install pytest
+      - run: pip install pytest pyyaml
       - run: python -m pytest -q eduwisp-installer/tests management/tests
       - run: python -m compileall -q eduwisp-installer management
+      - run: python -c "import yaml; yaml.safe_load(open('first-boot/install.yml'))"
       - run: shellcheck -S warning build.sh first-boot/configure.sh eduwisp-installer/start.sh management/install.sh administration/install.sh
