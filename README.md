@@ -1,26 +1,26 @@
 <p align="center"><img src="https://raw.githubusercontent.com/EduWISP/.github/main/branding/eduwisp-mark.svg" alt="EduWISP" height="72"></p>
 
-# eduwisp-family-iso
+# eduwisp-iso
 
-**ISO di installazione di EduWISP Family** · *Family server installation ISO*
+**ISO unica di installazione di EduWISP** · *Unified server installation ISO*
 
-Immagine avviabile con un installatore grafico guidato: cifra i dati e installa il server del controllo familiare EduWISP su Debian 13.
+Immagine avviabile con un installatore grafico guidato: scegli i componenti (Scuola e/o Famiglia, Proxy, Backup), cifra i dati e installa il server EduWISP su Debian 13.
 
 > 🧪 **Versione beta, non per la produzione.** Solo dati di esempio, mai dati veri di minori.
 
-🇬🇧 *Bootable image with a guided graphical installer: encrypts the disk and installs the EduWISP family control server on Debian 13. **Beta, not for production: example data only.** The installer is in Italian for now.*
+🇬🇧 *Bootable image with a guided graphical installer: pick the components (School and/or Family, Proxy, Backup), encrypt the disk and install an EduWISP server on Debian 13. **Beta, not for production: example data only.** The installer is in Italian for now.*
 
 ## Installare / Install
 
 Requisiti: PC o VM a 64 bit, 2 CPU, 4 GB di RAM, **un solo disco** da 40 GB (minimo 20), Internet. In una VM servono backup, per esempio con Proxmox Backup Server; su hardware serve almeno un RAID 1. BIOS o UEFI, anche con **Secure Boot** attivo.
 
-1. Scarica dalle [release](https://github.com/EduWISP/eduwisp-family-iso/releases) la ISO e il file `.asc`, poi verifica la **firma di EduWISP**:
+1. Scarica dalle [release](https://github.com/EduWISP/eduwisp-iso/releases) la ISO e il file `.asc`, poi verifica la **firma di EduWISP**:
    ```bash
    gpg --import chiave-rilasci.asc      # da questo repository
-   gpg --verify eduwisp-family-*.iso.asc eduwisp-family-*.iso
+   gpg --verify eduwisp-*.iso.asc eduwisp-*.iso
    ```
    Impronta della chiave: `4581 2A28 3534 41A7 D49E  637B E7FE 0850 F550 CB95`. La firma si mette a mano, dopo aver provato la ISO: la CI non ha la chiave.
-2. Avvia dalla ISO e rispondi: disco, rete (a mano), dominio, IP pubblico o reverse proxy, rete di amministrazione, porta SSH, apertura dei dati, amministratore.
+2. Avvia dalla ISO e rispondi: **componenti** da installare, disco, rete (a mano), domini dei server scelti, IP pubblico o reverse proxy, rete di amministrazione, porta SSH, apertura dei dati, amministratore. Scuola e Famiglia stanno insieme sulla stessa macchina; Proxy e Backup vanno ognuno su una macchina dedicata.
 3. **Scrivi il codice dei dati e conservalo fuori dal server:** serve quando l'apertura automatica non funziona.
 4. Togli la ISO e riavvia. Il primo avvio installa tutto da solo in circa 10 minuti.
 
@@ -59,10 +59,14 @@ Poi SSH accetta solo la chiave. Tempo scaduto? Dalla console, come root: `eduwis
 ```bash
 sudo apt install mmdebstrap squashfs-tools grub-pc-bin grub-common xorriso mtools dosfstools git
 git clone https://github.com/EduWISP/ansible-eduwisp
-sudo ./build.sh ansible-eduwisp "$(cat ROLE)"
+git clone https://github.com/EduWISP/ansible-eduwisp-proxy
+git clone https://github.com/EduWISP/ansible-eduwisp-backup
+sudo PROXY_ROLE=ansible-eduwisp-proxy PROXY_COMMIT="$(cat ROLE_PROXY)" \
+     BACKUP_ROLE=ansible-eduwisp-backup BACKUP_COMMIT="$(cat ROLE_BACKUP)" \
+     ./build.sh ansible-eduwisp "$(cat ROLE)"
 ```
 
-I pacchetti arrivano da Debian e apt ne verifica le firme. `ROLE` fissa il commit del ruolo [`ansible-eduwisp`](https://github.com/EduWISP/ansible-eduwisp).
+I pacchetti arrivano da Debian e apt ne verifica le firme. `ROLE`, `ROLE_PROXY` e `ROLE_BACKUP` fissano i commit dei ruoli [`ansible-eduwisp`](https://github.com/EduWISP/ansible-eduwisp), [`ansible-eduwisp-proxy`](https://github.com/EduWISP/ansible-eduwisp-proxy) e [`ansible-eduwisp-backup`](https://github.com/EduWISP/ansible-eduwisp-backup).
 
 ## Com'è fatta / Layout
 
@@ -73,7 +77,7 @@ I pacchetti arrivano da Debian e apt ne verifica le firme. `ROLE` fissa il commi
 | `management/` | Pannello web di gestione (ADR-0033): un solo file Python, senza dipendenze esterne |
 | `administration/` | Logo e riepilogo all'accesso, prompt, vim, screen, `up2date` |
 | `eduwisp-installer/engine.py` | Partizioni, dati cifrati (LUKS2) con apertura dal TPM o da Tang, copia del sistema, avvio. Si rifiuta di partire fuori dalla ISO |
-| `first-boot/` | Applica il ruolo, distrugge le risposte e prepara il primo accesso (`eduwisp-start-config`) |
+| `first-boot/install.yml` | Esegue i ruoli dei componenti scelti; `configure.sh` distrugge le risposte e prepara il primo accesso (`eduwisp-start-config`) |
 
 ## Licenza / License
 
