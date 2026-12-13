@@ -44,7 +44,8 @@ def cartelle(comp):
                 c += [f"opt/{i}", f"etc/{i}", f"var/lib/{i}", f"var/backups/{i}"]
     if "proxy" in comp:
         c += ["var/log/nginx", "etc/crowdsec", "var/lib/crowdsec"]
-    # Il Backup tiene gli archivi sul disco dedicato gestito dal ruolo; qui solo registri.
+    if "backup" in comp:
+        c += ["srv/borg"]  # archivi Borg (cifrati) sul disco principale: niente disco dedicato
     return _unici(c)
 
 
@@ -263,7 +264,7 @@ def servizi(r, codice, sblocco, serv):
     # Risposte sempre presenti; i campi per-componente solo se c'è quel componente.
     for k in ("componenti", "sito", "esposizione", "proxy", "amministrazione", "porta", "apertura", "tang", "email", "utente", "password"):
         scrivi(f"{base}/{k}", str(r.get(k, "")), 0o600)
-    for k in ("sito_scuola", "sito_famiglia", "demo", "bk_disk"):
+    for k in ("sito_scuola", "sito_famiglia", "demo"):
         if r.get(k):
             scrivi(f"{base}/{k}", str(r[k]), 0o600)
     for k in ("rp_sites", "bk_clients"):
@@ -300,7 +301,7 @@ def installa():
     r.setdefault("apertura", "tang" if r["tang"] else "mano")
     r.setdefault("componenti", "school family")  # compatibilità con l'ISO solo-app
     for controllo in (checks.componenti, checks.disco, checks.rete, checks.sito, checks.accesso,
-                      checks.tang, checks.amministratore, checks.proxy_siti, checks.backup_disco):
+                      checks.tang, checks.amministratore, checks.proxy_siti):
         errore = controllo(r)
         if errore:
             di(0, errore)

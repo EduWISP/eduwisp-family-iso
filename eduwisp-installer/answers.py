@@ -96,16 +96,6 @@ def proxy_siti(r):
     return ""
 
 
-def backup_disco(r):
-    """Backup: disco dati dedicato per gli archivi (identificativo stabile, mai lo stesso del sistema)."""
-    if "backup" not in r.get("componenti", "").split():
-        return ""
-    d = r.get("bk_disk", "")
-    if not d.startswith("/dev/") or d == r.get("disco"):
-        return "Backup: scegli un secondo disco per gli archivi, diverso da quello del sistema."
-    return ""
-
-
 def accesso(r):
     try:
         n = ipaddress.IPv4Network(r["amministrazione"])

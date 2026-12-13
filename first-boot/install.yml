@@ -106,7 +106,6 @@
   become: true
   force_handlers: true
   vars:
-    eduwisp_bk_disk: "{{ bk_disk }}"
     eduwisp_bk_clients: "{{ bk_clients | default([]) }}"
     eduwisp_bk_admin_networks: "{{ admin_networks }}"
     eduwisp_bk_fail2ban_ignoreip: "{{ admin_networks }}"
