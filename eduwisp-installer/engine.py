@@ -254,8 +254,10 @@ def servizi(r, codice, sblocco, serv):
     for s in serv:
         scrivi(f"/etc/systemd/system/{s}.service.d/10-eduwisp-data.conf", "[Unit]\nConditionPathIsMountPoint=/srv/dati\n")
     dentro("systemctl", "enable", "eduwisp-data.service", "eduwisp-first-boot.service")
-    # Pannello di gestione (ADR-0033): utente admin con la password di root, da cambiare al primo accesso.
+    # Pannello di gestione (ADR-0033): utente admin con la password di root scelta in installazione.
     dentro("/usr/local/sbin/eduwisp-management", "utente", "iniziale", "admin", ingresso=r["root"] + "\n")
+    # La password di root è quella scelta dall'amministratore: niente cambio forzato al primo accesso.
+    scrivi("/var/lib/eduwisp-install/password-cambiata", "", 0o600)
     base = "/var/lib/eduwisp-install/risposte"
     os.makedirs(T + base, mode=0o700, exist_ok=True)
     # Risposte sempre presenti; i campi per-componente solo se c'è quel componente.

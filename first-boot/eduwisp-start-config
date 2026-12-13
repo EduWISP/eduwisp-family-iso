@@ -152,7 +152,7 @@ def cambia_password():
 
 
 def chiedi_chiave():
-    print("\n2/3  Chiave SSH pubblica")
+    print("\n1/2  Chiave SSH pubblica")
     print("     Incolla la riga (per esempio il contenuto di ~/.ssh/id_ed25519.pub) oppure scrivi github:UTENTE")
     while True:
         riga = input("     Chiave: ").strip()
@@ -178,7 +178,7 @@ def aspetta_prova():
     ip = ip[2] if len(ip) > 2 else subprocess.run(["hostname", "-I"], capture_output=True, text=True).stdout.split()[0]
     if os.path.exists(PROVATA):
         os.remove(PROVATA)
-    print("\n3/3  Prova della chiave. NON chiudere questa finestra: aprine un'altra e scrivi")
+    print("\n2/2  Prova della chiave. NON chiudere questa finestra: aprine un'altra e scrivi")
     print(f"\n         ssh -o PasswordAuthentication=no -p {porta} root@{ip}\n")
     print("     Aspetto… (Ctrl+C per uscire: potrai ricominciare)")
     scrivi(IN_ATTESA, str(os.getpid()))
@@ -221,10 +221,10 @@ def primo_accesso():
         return
     if not sys.stdin.isatty():
         sys.exit("Serve un terminale interattivo: usa ssh senza comandi.")
-    print("\nEduWISP — primo accesso\nTre passi, poi SSH accetterà solo la tua chiave.")
-    if os.path.exists(PASSWORD_FATTA):
-        print("\n1/3  Password di root: già cambiata.")
-    else:
+    print("\nEduWISP — primo accesso\nDue passi, poi SSH accetterà solo la tua chiave.")
+    print("\nLa password di root è quella scelta durante l'installazione.")
+    if not os.path.exists(PASSWORD_FATTA):
+        # Caso raro (password non impostata in installazione): la si chiede ora.
         cambia_password()
     chiedi_chiave()
     aspetta_prova()
