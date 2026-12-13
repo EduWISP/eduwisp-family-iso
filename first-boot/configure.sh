@@ -50,25 +50,65 @@ AMMINISTRAZIONE=$(leggi amministrazione)  # servono anche dopo, quando le rispos
 SITO_SCUOLA=$(leggi sito_scuola)
 SITO_FAMIGLIA=$(leggi sito_famiglia)
 
-# Certificato autofirmato per i server applicativi: copre tutti i domini scelti (SAN).
-# Va bene per provare dal browser; le app non lo accettano. Proxy e Backup non lo usano.
+# Certificato HTTPS dei server applicativi (Scuola/Famiglia). Proxy e Backup non lo usano.
+# Metodo scelto nell'installatore: autofirmato (prove), carica (certificato proprio),
+# http01 / dns01 (Let's Encrypt). Il rinnovo lo gestisce poi il timer di certbot.
+CERTLOG=/var/log/eduwisp-install-cert.log
+PEM="" KEY="" METODO="" PRIMARIO="" ; declare -a ARGS_D=()
 if ha school || ha family; then
   mkdir -p "$CERT"
-  if [ ! -s "$CERT/sito.key" ]; then
-    SAN="DNS:$SITO"
-    [ -n "$(leggi sito_scuola)" ] && SAN="$SAN,DNS:$(leggi sito_scuola)"
-    [ -n "$(leggi sito_famiglia)" ] && SAN="$SAN,DNS:$(leggi sito_famiglia)"
+  METODO=$(leggi tls_metodo); [ -n "$METODO" ] || METODO=autofirmato
+  declare -a DOMS=()
+  [ -n "$SITO_SCUOLA" ] && DOMS+=("$SITO_SCUOLA")
+  [ -n "$SITO_FAMIGLIA" ] && DOMS+=("$SITO_FAMIGLIA")
+  [ ${#DOMS[@]} -eq 0 ] && DOMS+=("$SITO")
+  PRIMARIO="${DOMS[0]}"
+  for d in "${DOMS[@]}"; do ARGS_D+=(-d "$d"); done
+  LIVE="/etc/letsencrypt/live/$PRIMARIO"
+
+  autofirmato() {
+    local SAN="DNS:$SITO"; local d
+    for d in "${DOMS[@]}"; do SAN="$SAN,DNS:$d"; done
     openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 365 \
       -keyout "$CERT/sito.key" -out "$CERT/sito.pem" -subj "/CN=$SITO" -addext "subjectAltName=$SAN" 2>/dev/null
-  fi
+    PEM="$CERT/sito.pem"; KEY="$CERT/sito.key"
+  }
+
+  # Dopo ogni rinnovo del certificato, nginx va ricaricato.
+  mkdir -p /etc/letsencrypt/renewal-hooks/deploy
+  printf '#!/bin/sh\nsystemctl reload nginx 2>/dev/null || true\n' > /etc/letsencrypt/renewal-hooks/deploy/10-eduwisp.sh
+  chmod 0755 /etc/letsencrypt/renewal-hooks/deploy/10-eduwisp.sh
+
+  case "$METODO" in
+    carica)
+      ( umask 077; leggi tls_cert > "$CERT/sito.pem"; leggi tls_key > "$CERT/sito.key" )
+      PEM="$CERT/sito.pem"; KEY="$CERT/sito.key" ;;
+    http01)
+      # nginx non è ancora attivo: certbot usa il suo server temporaneo sulla porta 80.
+      certbot certonly --standalone --non-interactive --agree-tos --key-type ecdsa \
+        -m "$(leggi acme_email)" --cert-name "$PRIMARIO" "${ARGS_D[@]}" >> "$CERTLOG" 2>&1 || true
+      if [ -s "$LIVE/fullchain.pem" ]; then PEM="$LIVE/fullchain.pem"; KEY="$LIVE/privkey.pem"
+      else echo "Let's Encrypt HTTP-01 non riuscito: uso un certificato autofirmato." >> "$CERTLOG"; autofirmato; fi ;;
+    dns01)
+      PROV=$(leggi dns_provider)
+      ( umask 177; leggi dns_credenziali > /etc/letsencrypt/eduwisp-dns.ini )
+      chmod 600 /etc/letsencrypt/eduwisp-dns.ini
+      certbot certonly "--dns-$PROV" "--dns-$PROV-credentials" /etc/letsencrypt/eduwisp-dns.ini \
+        "--dns-$PROV-propagation-seconds" 60 --non-interactive --agree-tos --key-type ecdsa \
+        -m "$(leggi acme_email)" --cert-name "$PRIMARIO" "${ARGS_D[@]}" >> "$CERTLOG" 2>&1 || true
+      if [ -s "$LIVE/fullchain.pem" ]; then PEM="$LIVE/fullchain.pem"; KEY="$LIVE/privkey.pem"
+      else echo "Let's Encrypt DNS-01 non riuscito: uso un certificato autofirmato." >> "$CERTLOG"; autofirmato; fi ;;
+    *)
+      if [ -s "$CERT/sito.key" ]; then PEM="$CERT/sito.pem"; KEY="$CERT/sito.key"; else autofirmato; fi ;;
+  esac
 fi
 
 VARS=$(mktemp -p /dev/shm XXXXXX.json)
 trap 'shred -u "$VARS" 2>/dev/null || true' EXIT
-python3 - "$R" "$CERT" > "$VARS" <<'P'
+python3 - "$R" "$CERT" "$PEM" "$KEY" > "$VARS" <<'P'
 import json, os, sys
 
-cartella, cert = sys.argv[1:]
+cartella, cert, pem, key = sys.argv[1:]
 
 
 def leggi(nome):
@@ -99,8 +139,8 @@ if esposizione == "proxy":
 
 # Server applicativi (Scuola/Famiglia).
 if "school" in componenti or "family" in componenti:
-    v["tls_certificate"] = cert + "/sito.pem"
-    v["tls_certificate_key"] = cert + "/sito.key"
+    v["tls_certificate"] = pem or (cert + "/sito.pem")
+    v["tls_certificate_key"] = key or (cert + "/sito.key")
 if "school" in componenti:
     v["sito_scuola"] = leggi("sito_scuola") or leggi("sito")
     # Dati di esempio (liceo dimostrativo) solo in beta, con ambiente di prova dichiarato.
@@ -128,6 +168,13 @@ if ANSIBLE_ROLES_PATH=$BASE ANSIBLE_NOCOLOR=1 ANSIBLE_PIPELINING=1 ansible-playb
   find "$R" -type f -exec shred -u {} +
   rmdir "$R"
   touch "$STATO/fatto"
+  # HTTP-01: ora nginx è attivo e serve /.well-known/acme-challenge/, quindi porto il rinnovo
+  # a webroot: non contende più la porta 80 con nginx ai rinnovi automatici.
+  if [ "$METODO" = http01 ] && [ -s "/etc/letsencrypt/live/$PRIMARIO/fullchain.pem" ]; then
+    mkdir -p /var/www/html
+    certbot certonly --webroot -w /var/www/html --cert-name "$PRIMARIO" "${ARGS_D[@]}" \
+      --non-interactive >> "$CERTLOG" 2>&1 || true
+  fi
   # Credenziali generate durante l'installazione (passphrase Borg, servono a ripristinare):
   # aggiunte al file da copiare fuori dal server e poi cancellare.
   CRED=$STATO/EDUWISP-CREDENZIALI.txt
@@ -164,10 +211,16 @@ F
   WEB=""
   [ -n "$SITO_SCUOLA" ] && WEB="$WEB   Scuola:   https://$SITO_SCUOLA\n"
   [ -n "$SITO_FAMIGLIA" ] && WEB="$WEB   Famiglia: https://$SITO_FAMIGLIA\n"
+  # Nota sul certificato per la schermata di accesso.
+  if [ "$METODO" = autofirmato ] || [ "$PEM" = "$CERT/sito.pem" ]; then
+    CERTNOTA="Certificato autofirmato: il browser avvisa e le app non si collegano."
+  else
+    CERTNOTA="Certificato valido (Let's Encrypt / caricato)."
+  fi
   cat > /etc/issue <<F
 
 EduWISP ($ETICHETTA) beta   server $SITO   IP $IP
-$(printf "%b" "$WEB")Solo dati di esempio. Certificato autofirmato: il browser avvisa e le app non si collegano.
+$(printf "%b" "$WEB")Solo dati di esempio. $CERTNOTA
 Credenziali e codice dei dati: /root/EDUWISP-CREDENZIALI.txt (copiale fuori dal server)
 Apertura dei dati all'avvio: $SBLOCCO
 Pannello di gestione: https://$IP:9443  (utente admin, la password di root scelta nell'installatore)

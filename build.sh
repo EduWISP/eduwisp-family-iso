@@ -29,7 +29,7 @@ AMMINISTRAZIONE=bash-completion,fastfetch,htop,screen,vim,less,wget,whois,iputil
 
 echo "== sistema da installare"
 mmdebstrap --variant=important --components=main,non-free-firmware \
-  --include="$COMUNI,systemd-cryptsetup,openssh-server,grub-pc-bin,grub-efi-amd64-bin,grub-efi-amd64-signed,shim-signed,grub2-common,ansible,git,python3-venv,curl,openssl,sudo,qemu-guest-agent,systemd-timesyncd,nano,plymouth,plymouth-label,clevis,clevis-luks,clevis-tpm2,tpm2-tools,fontconfig-config,fonts-dejavu-core,zstd,$AMMINISTRAZIONE" \
+  --include="$COMUNI,systemd-cryptsetup,openssh-server,grub-pc-bin,grub-efi-amd64-bin,grub-efi-amd64-signed,shim-signed,grub2-common,ansible,git,python3-venv,curl,openssl,sudo,qemu-guest-agent,systemd-timesyncd,nano,plymouth,plymouth-label,clevis,clevis-luks,clevis-tpm2,tpm2-tools,fontconfig-config,fonts-dejavu-core,zstd,certbot,python3-certbot-dns-rfc2136,python3-certbot-dns-cloudflare,python3-certbot-dns-route53,python3-certbot-dns-google,python3-certbot-dns-desec,python3-certbot-dns-infomaniak,$AMMINISTRAZIONE" \
   --customize-hook="'$QUI/administration/install.sh' \"\$1\"" \
   --customize-hook="'$QUI/management/install.sh' \"\$1\"" \
   --customize-hook='mkdir -p "$1/usr/share/plymouth/themes/eduwisp" "$1/usr/share/eduwisp"' \

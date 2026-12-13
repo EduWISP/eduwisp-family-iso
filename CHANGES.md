@@ -2,6 +2,7 @@
 
 ## Non rilasciato / Unreleased
 
+- Certificato HTTPS scelto all'installazione per i server applicativi: **autofirmato** (prove), **carica un certificato** proprio, **Let's Encrypt** con verifica **HTTP-01** (porta 80) o **DNS-01** (anche dietro proxy/NAT e per i wildcard; provider rfc2136/BIND, Cloudflare, Route 53, Google, deSEC, Infomaniak). Chiavi e certificati sul disco cifrato (`/etc/letsencrypt`); rinnovo automatico con certbot. / *HTTPS certificate chosen at install time: self-signed, upload your own, or Let's Encrypt via HTTP-01 or DNS-01; keys on the encrypted disk, automatic renewal.*
 - ISO unica: scelta dei componenti all'installazione (Scuola e/o Famiglia insieme; Proxy o Backup su macchina dedicata); rinomina da «EduWISP Family» a «EduWISP» (menu, installatore, file, volume). Pacchetto dei ruoli `ansible-eduwisp`, `ansible-eduwisp-proxy`, `ansible-eduwisp-backup`. / *Unified ISO with component selection (School and/or Family together; Proxy or Backup dedicated); renamed to EduWISP.*
 - Passaggio a **beta** (1.0.0-beta.1), allineata ad app e piattaforma; restano gli avvisi «non per la produzione» e «solo dati di esempio». / *Moved to beta (1.0.0-beta.1), aligned with apps and platform; non-production and example-data warnings remain.*
 
