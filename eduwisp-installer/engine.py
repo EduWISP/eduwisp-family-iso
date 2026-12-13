@@ -272,10 +272,13 @@ def servizi(r, codice, sblocco, serv):
             # Liste: il configure.sh le rilegge come JSON.
             scrivi(f"{base}/{k}", r[k] if isinstance(r[k], str) else json.dumps(r[k]), 0o600)
     scrivi(f"{base}/sblocco", sblocco, 0o600)
-    scrivi("/var/lib/eduwisp-install/EDUWISP-CODICI.txt", "EduWISP - codici di questo server\n\n"
-           f"Dati cifrati (serve se l'apertura automatica non funziona): {codice}\n\n"
-           "Copia questo codice FUORI dal server, poi puoi cancellare il file:\n  shred -u /root/EDUWISP-CODICI.txt\n", 0o600)
-    os.symlink("/var/lib/eduwisp-install/EDUWISP-CODICI.txt", T + "/root/EDUWISP-CODICI.txt")
+    scrivi("/var/lib/eduwisp-install/EDUWISP-CREDENZIALI.txt",
+           "EduWISP — credenziali di questo server\n"
+           "Copiale FUORI dal server e conservale al sicuro; poi puoi cancellare il file:\n"
+           "  shred -u /root/EDUWISP-CREDENZIALI.txt\n\n"
+           f"[Dati cifrati] codice di recupero (se l'apertura automatica non funziona):\n  {codice}\n\n"
+           "[Root] la password è quella scelta durante l'installazione.\n", 0o600)
+    os.symlink("/var/lib/eduwisp-install/EDUWISP-CREDENZIALI.txt", T + "/root/EDUWISP-CREDENZIALI.txt")
 
 
 def chiudi_disco():

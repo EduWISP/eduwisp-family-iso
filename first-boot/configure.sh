@@ -128,6 +128,15 @@ if ANSIBLE_ROLES_PATH=$BASE ANSIBLE_NOCOLOR=1 ANSIBLE_PIPELINING=1 ansible-playb
   find "$R" -type f -exec shred -u {} +
   rmdir "$R"
   touch "$STATO/fatto"
+  # Credenziali generate durante l'installazione (passphrase Borg, servono a ripristinare):
+  # aggiunte al file da copiare fuori dal server e poi cancellare.
+  CRED=$STATO/EDUWISP-CREDENZIALI.txt
+  if [ -f "$CRED" ]; then
+    for i in school:Scuola family:Famiglia; do
+      pf=/etc/${i%%:*}/borg_passphrase
+      [ -s "$pf" ] && printf '[Backup Borg · %s] passphrase per ripristinare gli archivi:\n  %s\n\n' "${i##*:}" "$(cat "$pf")" >> "$CRED"
+    done
+  fi
   IP=$(hostname -I | awk '{print $1}')
   # Primo accesso obbligatorio via SSH: si apre solo adesso, a firewall attivo.
   install -m 0755 "$BASE/first-boot/eduwisp-start-config" /usr/local/sbin/eduwisp-start-config
@@ -159,7 +168,7 @@ F
 
 EduWISP ($ETICHETTA) beta   server $SITO   IP $IP
 $(printf "%b" "$WEB")Solo dati di esempio. Certificato autofirmato: il browser avvisa e le app non si collegano.
-Codice dei dati: /root/EDUWISP-CODICI.txt (copialo fuori dal server)
+Credenziali e codice dei dati: /root/EDUWISP-CREDENZIALI.txt (copiale fuori dal server)
 Apertura dei dati all'avvio: $SBLOCCO
 Pannello di gestione: https://$IP:9443  (utente admin, la password di root scelta nell'installatore)
 Impronta del pannello (SHA-256): $PANNELLO
