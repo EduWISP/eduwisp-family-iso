@@ -19,7 +19,7 @@ BUONE = dict(
 
 PROXY = dict(BUONE, componenti="proxy", rp_sites=json.dumps([
     {"name": "scuola", "address": "10.0.0.19", "port": 8443, "domains": ["scuola.example.org"]}]))
-BACKUP = dict(BUONE, componenti="backup", bk_disk="/dev/vdb")
+BACKUP = dict(BUONE, componenti="backup")
 
 
 def test_answers_buone():
@@ -46,10 +46,6 @@ def test_componenti_e_per_componente():
     assert R.proxy_siti({**PROXY, "rp_sites": _j.dumps([
         {"name": "a", "address": "10.0.0.1", "port": 8443, "domains": ["d.org"]},
         {"name": "b", "address": "10.0.0.2", "port": 8443, "domains": ["d.org"]}])})  # dominio ripetuto
-    # backup: serve un secondo disco, diverso dal sistema
-    assert R.backup_disco({**BACKUP, "bk_disk": ""})
-    assert R.backup_disco({**BACKUP, "bk_disk": "/dev/vda", "disco": "/dev/vda"})
-    assert R.backup_disco(BUONE) == ""  # senza il componente backup non si applica
 
 
 @pytest.mark.parametrize("controllo,campo,valore", [

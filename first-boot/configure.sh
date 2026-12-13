@@ -112,9 +112,8 @@ if "family" in componenti:
 if "proxy" in componenti:
     v["rp_sites"] = lista_json("rp_sites")
 
-# Backup (archivi): disco dati e, se già noti, i server autorizzati.
+# Backup: gli archivi stanno sul disco principale (cifrato); solo i server autorizzati, se già noti.
 if "backup" in componenti:
-    v["bk_disk"] = leggi("bk_disk")
     v["bk_clients"] = lista_json("bk_clients")
 
 json.dump(v, sys.stdout)

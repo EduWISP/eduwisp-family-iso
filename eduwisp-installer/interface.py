@@ -216,16 +216,9 @@ class Installatore(Gtk.Window):
         cornice = Gtk.Frame()
         cornice.add(self.proxy_siti)
         self.box_proxy.add(cornice)
-        # Backup: disco dedicato per gli archivi.
+        # Backup: gli archivi stanno sul disco principale (cifrato); nessun disco dedicato.
         self.box_backup = self._box(b)
-        self.box_backup.add(etichetta("Secondo disco per gli archivi del backup:"))
-        self.backup_scelte = []
-        gruppo = None
-        for d in dischi():
-            t = f"{d['path']}   {int(d['size']) / 10**9:.0f} GB   {(d['model'] or '').strip()}"
-            gruppo = Gtk.RadioButton.new_with_label_from_widget(gruppo, t)
-            self.backup_scelte.append((gruppo, stabile(d["path"])))
-            self.box_backup.add(gruppo)
+        self.box_backup.add(etichetta("Gli archivi dei backup stanno sul disco principale, cifrati. La ridondanza è esterna: RAID del sistema oppure backup della VM (per esempio Proxmox Backup Server).", "spiega"))
         # Esposizione (solo per i server applicativi).
         self.box_esposizione = self._box(b)
         self.box_esposizione.add(etichetta("Come si raggiunge il server da Internet?"))
@@ -247,19 +240,6 @@ class Installatore(Gtk.Window):
         self.box_proxy.set_visible("proxy" in comp)
         self.box_backup.set_visible("backup" in comp)
         self.box_esposizione.set_visible(app)
-        # Il disco di sistema (scelto prima) non può essere anche quello degli archivi.
-        if "backup" in comp:
-            sistema = os.path.realpath(self.r.get("disco", "")) if self.r.get("disco") else None
-            primo_libero = None
-            for g, dev in self.backup_scelte:
-                uguale = sistema is not None and os.path.realpath(dev) == sistema
-                g.set_visible(not uguale)
-                if uguale and g.get_active():
-                    g.set_active(False)
-                if not uguale and primo_libero is None:
-                    primo_libero = g
-            if primo_libero is not None and not any(g.get_active() for g, _ in self.backup_scelte if g.get_visible()):
-                primo_libero.set_active(True)
 
     def proxy_siti_lista(self):
         buf = self.proxy_siti.get_buffer()
@@ -382,7 +362,7 @@ class Installatore(Gtk.Window):
         if "proxy" in comp:
             righe.append(f"Proxy: {len(self.proxy_siti_lista())} siti pubblicati")
         if "backup" in comp:
-            righe.append(f"Backup: archivi su {self.r.get('bk_disk', '?')}")
+            righe.append("Backup: archivi sul disco principale (cifrati)")
         if "school" in comp or "family" in comp:
             e = {"interna": "solo rete interna", "pubblico": "IP pubblico", "proxy": "reverse proxy " + self.r["proxy"]}[self.r["esposizione"]]
             righe.append(f"Esposizione: {e}")
@@ -399,7 +379,6 @@ class Installatore(Gtk.Window):
         self.r["apertura"] = self.aperto()
         self.r["componenti"] = " ".join(self.componenti_attivi())
         self.r["demo"] = "sì" if self.demo.get_active() else ""
-        self.r["bk_disk"] = next((p for g, p in self.backup_scelte if g.get_active()), "")
         self.r["rp_sites"] = json.dumps(self.proxy_siti_lista())
 
     def prosegui(self, _):
@@ -409,7 +388,7 @@ class Installatore(Gtk.Window):
                      self.p("Accesso"): checks.accesso, self.p("Amministratore"): checks.amministratore}.get(self.passo)
         errore = controllo(self.r) if controllo else ""
         if self.passo == self.p("Server") and not errore:
-            errore = checks.proxy_siti(self.r) or checks.backup_disco(self.r)
+            errore = checks.proxy_siti(self.r)
         if self.passo == self.p("Accesso") and not errore:
             errore = checks.tang(self.r)
         if self.passo == self.p("Codice dei dati"):
