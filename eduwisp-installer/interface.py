@@ -515,7 +515,7 @@ class Installatore(Gtk.Window):
         for k in ("password", "password2", "root", "root2"):
             self.campi[k].set_text("")
             self.r[k] = ""
-        self.vai(8)
+        self.vai(self.p("Codice dei dati"))
 
 
 def main():
