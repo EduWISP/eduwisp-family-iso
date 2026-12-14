@@ -21,7 +21,7 @@ import answers as checks
 
 T = "/target"
 SISTEMA = "/run/live/medium/eduwisp/sistema.squashfs"
-INSTALLA = "/run/live/medium/eduwisp/installa"
+INSTALLA = "/run/live/medium/eduwisp/install"
 REGISTRO = "/var/log/eduwisp-installer.log"
 ALFABETO = "abcdefghjkmnpqrstuvwxyz23456789"  # senza caratteri che si confondono
 DATI = "/srv/dati"
