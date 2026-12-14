@@ -1,0 +1,11 @@
+[Unit]
+Description=EduWISP: applica la richiesta di certificato (worker root)
+After=network-online.target nginx.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /usr/lib/eduwisp-management/cert-worker.py
+# Fa solo certificati del sito; nessun accesso ai dati personali serve qui.
+ProtectHome=yes
+PrivateTmp=yes

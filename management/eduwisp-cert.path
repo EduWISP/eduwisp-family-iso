@@ -1,0 +1,9 @@
+[Unit]
+Description=EduWISP: richiesta di certificato dal pannello di gestione
+
+[Path]
+PathExists=/etc/eduwisp-management/cert-request.json
+Unit=eduwisp-cert.service
+
+[Install]
+WantedBy=multi-user.target

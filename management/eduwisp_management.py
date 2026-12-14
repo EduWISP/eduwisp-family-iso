@@ -52,6 +52,12 @@ SERVIZI = ["eduwisp-data", "eduwisp", "eduwisp-worker", "eduwisp-beat", "nginx",
            "suricata", "fail2ban", "nftables", "monit", "auditd", "ssh", "eduwisp-management"]
 ARCHIVI = "/srv/borg"
 SERVER_AUTORIZZATI = "/etc/eduwisp-backup/server.json"
+RICHIESTA_CERT = CARTELLA + "/cert-request.json"
+RISULTATO_CERT = CARTELLA + "/cert-result.json"
+DNS_INI = "/etc/letsencrypt/eduwisp-dns.ini"
+PROVIDER_DNS = ("rfc2136", "cloudflare", "route53", "google", "desec", "infomaniak")
+EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+ATTESA_CERT = 180
 INTESTAZIONI = {
     "Content-Security-Policy": "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; "
                                "frame-ancestors 'none'; base-uri 'none'",
@@ -348,13 +354,19 @@ def e(testo):
     return html.escape(str(testo), quote=True)
 
 
-def pagina(titolo, corpo, utente=""):
+def pagina(titolo, corpo, utente="", attivo=""):
     testa = (f'<form method="post" action="/esci" class="esci"><input type="hidden" name="csrf" value="{{csrf}}">'
              f'<span>{e(utente)}</span><button>Esci</button></form>') if utente else ""
+    schede = ""
+    if utente:
+        voci = (("/", "Stato", "stato"), ("/certificato", "Certificato", "certificato"))
+        schede = '<nav class="schede">' + "".join(
+            f'<a href="{h}"{" class=\"qui\"" if k == attivo else ""}>{e(t)}</a>' for h, t, k in voci) + "</nav>"
     return f"""<!doctype html>
 <html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{e(titolo)} · EduWISP gestione</title><link rel="stylesheet" href="/style.css"></head>
-<body><header><img src="/logo.svg" alt="" width="32" height="32"><strong>EduWISP</strong><span class="sotto">gestione · sola lettura</span>{testa}</header>
+<body><header><img src="/logo.svg" alt="" width="32" height="32"><strong>EduWISP</strong><span class="sotto">gestione</span>{testa}</header>
+{schede}
 <main>{corpo}</main><footer>Pannello raggiungibile solo dalla rete di gestione. Ogni accesso è registrato.</footer></body></html>"""
 
 
@@ -472,7 +484,49 @@ def pagina_stato(s, utente):
 <section><h2>Servizi</h2><table>{righe_servizi}</table></section>
 <section><h2>Unità con errori</h2>{falliti}</section>
 </div>"""
-    return pagina("Stato", corpo, utente)
+    return pagina("Stato", corpo, utente, attivo="stato")
+
+
+def pagina_certificato(info, con_sito, utente, messaggio="", errore=""):
+    avviso = (f'<p class="errore" role="alert">{e(errore)}</p>' if errore else "") + \
+        (f'<p class="fatto" role="status">{e(messaggio)}</p>' if messaggio else "")
+    if not con_sito:
+        corpo = f'<h1>Certificato</h1>{avviso}<section><p>Questo server non pubblica un sito, quindi non ha un certificato HTTPS.</p></section>'
+        return pagina("Certificato", corpo, utente, attivo="certificato")
+    if info is None:
+        stato_cert = '<p>Impossibile leggere il certificato attuale (nginx non risponde sulla 443).</p>'
+    else:
+        buono = not info["autofirmato"] and (info["giorni"] or 0) > 14
+        et = "autofirmato" if info["autofirmato"] else f"scade tra {info['giorni']} giorni"
+        stato_cert = (f'<p>{badge(buono, et, (info["giorni"] or 0) > 0)}</p>'
+                      f'<table><tr><td>Emesso da</td><td>{e(info["emittente"])}</td></tr>'
+                      f'<tr><td>Scadenza</td><td>{e(info["scadenza"])}</td></tr></table>')
+    creds = "impostate" if os.path.exists(DNS_INI) else "non impostate"
+    opzioni = "".join(f'<option value="{e(x)}">{e(x)}</option>' for x in PROVIDER_DNS)
+    corpo = f"""<h1>Certificato del sito</h1>{avviso}
+<section><h2>Attuale</h2>{stato_cert}</section>
+<section><h2>Carica un certificato</h2>
+<form method="post" action="/certificato" autocomplete="off">
+<input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="metodo" value="carica">
+<label>Certificato completo (catena, PEM)<textarea name="cert" rows="6" spellcheck="false"></textarea></label>
+<label>Chiave privata (PEM)<textarea name="key" rows="6" spellcheck="false"></textarea></label>
+<button>Carica e attiva</button></form></section>
+<section><h2>Let's Encrypt</h2>
+<form method="post" action="/certificato" autocomplete="off">
+<input type="hidden" name="csrf" value="{{csrf}}">
+<label>Email per gli avvisi di scadenza<input name="email" type="email" required></label>
+<fieldset><legend>Verifica</legend>
+<label><input type="radio" name="metodo" value="http01" checked> HTTP (porta 80, server raggiungibile da Internet)</label>
+<label><input type="radio" name="metodo" value="dns01"> DNS (anche dietro proxy/NAT, o wildcard)</label></fieldset>
+<label>Provider DNS<select name="provider">{opzioni}</select></label>
+<label>Credenziali del provider, come le vuole certbot (una per riga)<textarea name="credenziali" rows="5" spellcheck="false"></textarea></label>
+<p class="nota">Credenziali DNS attuali: <strong>{creds}</strong>. Lasciale vuote per tenere quelle gia salvate. Valgono solo per la verifica DNS.</p>
+<button>Ordina / Rinnova ora</button></form></section>
+<section><h2>Rinnovo</h2>
+<form method="post" action="/certificato">
+<input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="metodo" value="rinnova">
+<button>Rinnova ora il certificato Let's Encrypt</button></form></section>"""
+    return pagina("Certificato", corpo, utente, attivo="certificato")
 
 
 # --- server ------------------------------------------------------------------------------------
@@ -645,18 +699,24 @@ class Richiesta(http.server.BaseHTTPRequestHandler):
             if percorso == "/first-login":
                 return self.rispondi(200, self.con_csrf(pagina_completa(s["segreto"], s["utente"]), s["csrf"]))
             return self.vai("/first-login")
+        if percorso == "/certificato":
+            if not s:
+                return self.vai("/accesso")
+            conf = self.pannello.conf
+            info = certificato(conf.get("sito", ""))
+            return self.rispondi(200, self.con_csrf(pagina_certificato(info, bool(conf.get("sito")), s["utente"]), s["csrf"]))
         if percorso != "/":
             return self.rispondi(404, "Pagina inesistente.", "text/plain; charset=utf-8")
         if not s:
             return self.vai("/accesso")
         self.rispondi(200, self.con_csrf(pagina_stato(stato(self.pannello.conf), s["utente"]), s["csrf"]))
 
-    def modulo(self):
+    def modulo(self, massimo=CORPO_MASSIMO):
         try:
             lunghezza = int(self.headers.get("Content-Length", "0"))
         except ValueError:
             lunghezza = -1
-        if not 0 <= lunghezza <= CORPO_MASSIMO:
+        if not 0 <= lunghezza <= massimo:
             return None
         return {k: v[0] for k, v in urllib.parse.parse_qs(self.rfile.read(lunghezza).decode("utf-8", "replace")).items()}
 
@@ -673,11 +733,53 @@ class Richiesta(http.server.BaseHTTPRequestHandler):
             return True
         return bool(host) and urllib.parse.urlsplit(origine).netloc == host
 
+    def valida_cert(self, dati):
+        metodo = dati.get("metodo", "")
+        if metodo not in ("carica", "http01", "dns01", "rinnova"):
+            return "Scegli un'operazione valida."
+        if metodo == "carica":
+            if "BEGIN CERTIFICATE" not in dati.get("cert", ""):
+                return "Incolla il certificato completo (catena) in formato PEM."
+            if "PRIVATE KEY" not in dati.get("key", ""):
+                return "Incolla la chiave privata in formato PEM."
+        if metodo in ("http01", "dns01") and not EMAIL_RE.fullmatch(dati.get("email", "").strip()):
+            return "Scrivi un'email valida per gli avvisi di scadenza."
+        if metodo == "dns01":
+            if dati.get("provider", "") not in PROVIDER_DNS:
+                return "Scegli il provider DNS."
+            if not dati.get("credenziali", "").strip() and not os.path.exists(DNS_INI):
+                return "Mancano le credenziali del provider DNS."
+        return ""
+
+    def invia_cert(self, req):
+        """Scrive la richiesta per il worker root (atomica); toglie prima un esito vecchio."""
+        try:
+            os.unlink(RISULTATO_CERT)
+        except OSError:
+            pass
+        tmp = RICHIESTA_CERT + ".tmp"
+        with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+            json.dump(req, f)
+        os.replace(tmp, RICHIESTA_CERT)
+
+    def attendi_cert(self, ident):
+        scadenza = time.time() + ATTESA_CERT
+        while time.time() < scadenza:
+            try:
+                with open(RISULTATO_CERT) as f:
+                    r = json.load(f)
+                if str(r.get("id")) == ident:
+                    return bool(r.get("ok")), str(r.get("messaggio", ""))
+            except (OSError, ValueError):
+                pass
+            time.sleep(1)
+        return False, "L'operazione non ha ancora risposto. Ricarica la pagina tra poco per vedere il certificato."
+
     def do_POST(self):
         if not self.controlla_rete():
             return
         percorso = urllib.parse.urlsplit(self.path).path
-        dati = self.modulo()
+        dati = self.modulo(65536 if percorso == "/certificato" else CORPO_MASSIMO)
         if dati is None or not self.stessa_origine():
             self.close_connection = True
             return self.rispondi(400, "Richiesta non valida.", "text/plain; charset=utf-8")
@@ -709,6 +811,32 @@ class Richiesta(http.server.BaseHTTPRequestHandler):
                 self.pannello.esci(token)
                 registra(f"uscita utente={s['utente']!r} da {self.ip()}")
             return self.vai("/accesso", extra=[("Set-Cookie", "eduwisp-management=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0")])
+        if percorso == "/certificato":
+            token = cookie(self.headers.get("Cookie"), "eduwisp-management")
+            s = self.pannello.sessione(token)
+            if not s or s.get("completa") or not hmac.compare_digest(s["csrf"], dati.get("csrf", "")):
+                return self.vai("/accesso")
+            conf = self.pannello.conf
+            utente = s["utente"]
+            errore = self.valida_cert(dati)
+            if errore:
+                info = certificato(conf.get("sito", ""))
+                return self.rispondi(200, self.con_csrf(pagina_certificato(info, bool(conf.get("sito")), utente, errore=errore), s["csrf"]))
+            metodo = dati["metodo"]
+            req = {"id": secrets.token_urlsafe(12), "metodo": metodo}
+            if metodo == "carica":
+                req["cert"] = dati.get("cert", ""); req["key"] = dati.get("key", "")
+            if metodo in ("http01", "dns01"):
+                req["email"] = dati.get("email", "").strip()
+            if metodo == "dns01":
+                req["provider"] = dati.get("provider", ""); req["credenziali"] = dati.get("credenziali", "")
+            registra(f"certificato: {metodo} richiesto da utente={utente!r} da {self.ip()}")
+            self.invia_cert(req)
+            ok, messaggio = self.attendi_cert(req["id"])
+            registra(f"certificato: {metodo} esito={'ok' if ok else 'errore'}: {messaggio}")
+            info = certificato(conf.get("sito", ""))
+            campi = {"messaggio": messaggio} if ok else {"errore": messaggio}
+            return self.rispondi(200, self.con_csrf(pagina_certificato(info, bool(conf.get("sito")), utente, **campi), s["csrf"]))
         self.rispondi(404, "Pagina inesistente.", "text/plain; charset=utf-8")
 
 

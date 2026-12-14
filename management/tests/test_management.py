@@ -229,7 +229,10 @@ def test_percorso_completo(dal_vivo):
                                                                 "csrf": csrf_cookie.split("=", 1)[1]}, csrf_cookie)
     sessione = [p for p in biscotti(intestazioni).split("; ") if p.startswith("eduwisp-management=")][0]
     codice, _, testo = chiedi(porta, "GET", "/", cookie=sessione)
-    assert codice == 200 and "Dati cifrati" in testo and "sola lettura" in testo
+    assert codice == 200 and "Dati cifrati" in testo and 'href="/certificato"' in testo
+    # La scheda del certificato si apre per una sessione valida.
+    codice, _, testo = chiedi(porta, "GET", "/certificato", cookie=sessione)
+    assert codice == 200 and "Certificato" in testo
     assert chiedi(porta, "GET", "/../etc/passwd", cookie=sessione)[0] == 404
 
 
