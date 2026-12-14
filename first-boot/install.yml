@@ -71,13 +71,16 @@
     eduwisp_android_dpc_apk: ""
     eduwisp_android_student_app_apk: ""
     eduwisp_android_dpc: {component_name: "", download_url: "", signature_checksum: ""}
-    # CrowdSec: se la scuola è co-installata, la LAPI è la sua (porta locale); la famiglia
-    # è solo agente. Altrimenti LAPI propria. Blocco al bordo o locale come la scuola.
-    eduwisp_crowdsec_enabled: true
-    eduwisp_crowdsec_is_lapi: "{{ 'school' not in componenti }}"
+    # Singleton di host (CrowdSec, backup locale): su una VM all-in-one li configura la
+    # scuola, una volta sola. La famiglia li salta per non riconfigurare due volte la stessa
+    # istanza CrowdSec (è a livello di host) né reinizializzare il repo borg condiviso.
+    # Famiglia da sola: LAPI e backup propri. Come già fa eduwisp_host_setup e monitoring.
+    eduwisp_crowdsec_enabled: "{{ 'school' not in componenti }}"
+    eduwisp_crowdsec_is_lapi: true
     eduwisp_crowdsec_lapi_listen: 127.0.0.1
-    eduwisp_crowdsec_bouncer_local: "{{ exposure != 'proxy' and 'school' not in componenti }}"
+    eduwisp_crowdsec_bouncer_local: "{{ exposure != 'proxy' }}"
     eduwisp_crowdsec_enforce: true
+    eduwisp_backup_enabled: "{{ 'school' not in componenti }}"
     eduwisp_proxy_only: "{{ exposure == 'proxy' }}"
     eduwisp_proxy_addresses: "{{ proxy_addresses | default([]) }}"
   roles:
