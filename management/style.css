@@ -24,3 +24,14 @@ header button { padding: .3rem .8rem; background: #2a3b55; }
 .nota { color: var(--tenue); font-size: .85rem; } .qr { display: block; background: #fff; padding: 6px; border-radius: 8px; }
 code { font-family: ui-monospace, monospace; font-size: .9em; }
 a { color: var(--blu); }
+.schede { display: flex; gap: .25rem; max-width: 1100px; margin: 0 auto; padding: .6rem 1rem 0; flex-wrap: wrap; }
+.schede a { padding: .5rem .9rem; border-radius: 8px 8px 0 0; color: var(--tenue); text-decoration: none; font-weight: 600; border: 1px solid transparent; }
+.schede a:hover { background: var(--carta); }
+.schede a.qui { background: var(--carta); color: var(--testo); border-color: var(--bordo); border-bottom-color: var(--carta); }
+label { display: block; margin: .6rem 0; font-weight: 600; }
+input, select, textarea { font: inherit; width: 100%; max-width: 46rem; padding: .45rem; border: 1px solid var(--bordo); border-radius: 8px; background: var(--fondo); color: var(--testo); }
+textarea { font-family: ui-monospace, monospace; resize: vertical; }
+fieldset { border: 1px solid var(--bordo); border-radius: 8px; margin: .6rem 0; }
+fieldset label { font-weight: 400; }
+section h2 { margin-top: 0; }
+button { cursor: pointer; }
