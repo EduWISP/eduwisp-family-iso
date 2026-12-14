@@ -246,3 +246,52 @@ def test_pagina_del_server_di_backup():
     testo = G.pagina_stato(stato, "admin")
     assert "Archivi" in testo and "family.example.org" in testo
     assert "Dati cifrati" not in testo and "Certificato del sito" not in testo and "<h2>Backup</h2>" not in testo
+
+
+def test_nuovo_elenco_aggiungi_e_normalizza():
+    err, nuovi = G.nuovo_elenco(
+        {"azione": "aggiungi", "name": "scuola", "domains": "Scuola.eduwisp.org, demo.eduwisp.org.",
+         "address": "10.0.0.20", "port": "8443"}, [])
+    assert err == ""
+    assert nuovi[0]["domains"] == ["scuola.eduwisp.org", "demo.eduwisp.org"]
+    assert nuovi[0]["port"] == 8443
+
+
+def test_nuovo_elenco_rimuovi():
+    siti = [{"name": "a", "domains": ["x.eduwisp.org"], "address": "h", "port": 8443}]
+    err, nuovi = G.nuovo_elenco({"azione": "rimuovi", "name": "a"}, siti)
+    assert err == "" and nuovi == []
+    err, _ = G.nuovo_elenco({"azione": "rimuovi", "name": "ignoto"}, siti)
+    assert err
+
+
+@pytest.mark.parametrize("dati", [
+    {"azione": "boh"},
+    {"azione": "aggiungi", "name": "Scuola", "domains": "x.eduwisp.org", "address": "h"},   # maiuscole
+    {"azione": "aggiungi", "name": "a", "domains": "", "address": "h"},                      # senza domini
+    {"azione": "aggiungi", "name": "a", "domains": "senzapunto", "address": "h"},            # dominio non valido
+    {"azione": "aggiungi", "name": "a", "domains": "x.eduwisp.org", "address": "h", "port": "0"},
+    {"azione": "aggiungi", "name": "a", "domains": "x.eduwisp.org", "address": "spazio non valido"},
+])
+def test_nuovo_elenco_rifiuta(dati):
+    err, _ = G.nuovo_elenco(dati, [])
+    assert err
+
+
+def test_nuovo_elenco_nome_e_dominio_unici():
+    siti = [{"name": "a", "domains": ["x.eduwisp.org"], "address": "h", "port": 8443}]
+    assert G.nuovo_elenco({"azione": "aggiungi", "name": "a", "domains": "y.eduwisp.org", "address": "h"}, siti)[0]
+    assert G.nuovo_elenco({"azione": "aggiungi", "name": "b", "domains": "x.eduwisp.org", "address": "h"}, siti)[0]
+
+
+def test_siti_proxy_assente(tmp_path, monkeypatch):
+    monkeypatch.setattr(G, "SITI_PROXY", str(tmp_path / "manca.json"))
+    assert G.siti_proxy() == (False, [])
+
+
+def test_siti_proxy_presente(tmp_path, monkeypatch):
+    f = tmp_path / "sites.json"
+    f.write_text(json.dumps([{"name": "a", "domains": ["x.eduwisp.org"], "address": "h", "port": 8443}]))
+    monkeypatch.setattr(G, "SITI_PROXY", str(f))
+    proxy, siti = G.siti_proxy()
+    assert proxy and siti[0]["name"] == "a"

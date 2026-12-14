@@ -58,6 +58,13 @@ DNS_INI = "/etc/letsencrypt/eduwisp-dns.ini"
 PROVIDER_DNS = ("rfc2136", "cloudflare", "route53", "google", "desec", "infomaniak")
 EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 ATTESA_CERT = 180
+SITI_PROXY = "/etc/eduwisp-proxy/sites.json"
+RICHIESTA_PROXY = CARTELLA + "/proxy-request.json"
+RISULTATO_PROXY = CARTELLA + "/proxy-result.json"
+ATTESA_PROXY = 60
+NOME_SITO = re.compile(r"\A[a-z0-9][a-z0-9_]{0,62}\Z")
+DOMINIO_SITO = re.compile(r"\A[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+\Z")
+INDIRIZZO_SITO = re.compile(r"\A[A-Za-z0-9.:_-]{1,253}\Z")
 INTESTAZIONI = {
     "Content-Security-Policy": "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; "
                                "frame-ancestors 'none'; base-uri 'none'",
@@ -354,12 +361,27 @@ def e(testo):
     return html.escape(str(testo), quote=True)
 
 
+def siti_proxy():
+    """Legge la fonte unica dei siti del proxy. Ritorna (is_proxy, elenco)."""
+    if not os.path.exists(SITI_PROXY):
+        return False, []
+    try:
+        with open(SITI_PROXY) as f:
+            siti = json.load(f)
+        return True, siti if isinstance(siti, list) else []
+    except (OSError, ValueError):
+        return True, []
+
+
 def pagina(titolo, corpo, utente="", attivo=""):
     testa = (f'<form method="post" action="/esci" class="esci"><input type="hidden" name="csrf" value="{{csrf}}">'
              f'<span>{e(utente)}</span><button>Esci</button></form>') if utente else ""
     schede = ""
     if utente:
-        voci = (("/", "Stato", "stato"), ("/certificato", "Certificato", "certificato"))
+        voci = [("/", "Stato", "stato")]
+        if os.path.exists(SITI_PROXY):
+            voci.append(("/proxy", "Proxy", "proxy"))
+        voci.append(("/certificato", "Certificato", "certificato"))
         schede = '<nav class="schede">' + "".join(
             f'<a href="{h}"{" class=\"qui\"" if k == attivo else ""}>{e(t)}</a>' for h, t, k in voci) + "</nav>"
     return f"""<!doctype html>
@@ -527,6 +549,74 @@ def pagina_certificato(info, con_sito, utente, messaggio="", errore=""):
 <input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="metodo" value="rinnova">
 <button>Rinnova ora il certificato Let's Encrypt</button></form></section>"""
     return pagina("Certificato", corpo, utente, attivo="certificato")
+
+
+def nuovo_elenco(dati, siti):
+    """Valida l'azione e costruisce il nuovo elenco di siti. Ritorna (errore, nuovi)."""
+    azione = dati.get("azione", "")
+    if azione not in ("aggiungi", "rimuovi"):
+        return "Azione non valida.", siti
+    if azione == "rimuovi":
+        name = dati.get("name", "")
+        nuovi = [x for x in siti if x.get("name") != name]
+        if len(nuovi) == len(siti):
+            return "Sito inesistente.", siti
+        return "", nuovi
+    name = dati.get("name", "").strip()
+    address = dati.get("address", "").strip()
+    domini = [d.strip().lower().rstrip(".") for d in re.split(r"[\s,]+", dati.get("domains", "")) if d.strip()]
+    try:
+        port = int(dati.get("port", "8443"))
+    except ValueError:
+        return "Porta non valida.", siti
+    if not NOME_SITO.match(name):
+        return "Nome del sito non valido (minuscole, cifre, _).", siti
+    if any(x.get("name") == name for x in siti):
+        return "Esiste già un sito con questo nome.", siti
+    if not INDIRIZZO_SITO.match(address):
+        return "Indirizzo del server di destinazione non valido.", siti
+    if not 1 <= port <= 65535:
+        return "Porta fuori intervallo.", siti
+    if not domini:
+        return "Indica almeno un dominio.", siti
+    gia = {d for x in siti for d in x.get("domains", [])}
+    for d in domini:
+        if not DOMINIO_SITO.match(d):
+            return f"Dominio non valido: {d}", siti
+        if d in gia:
+            return f"Il dominio {d} è già pubblicato da un altro sito.", siti
+    return "", siti + [{"name": name, "domains": domini, "address": address, "port": port}]
+
+
+def pagina_proxy(siti, utente, messaggio="", errore=""):
+    avviso = (f'<p class="errore" role="alert">{e(errore)}</p>' if errore else "") + \
+        (f'<p class="fatto" role="status">{e(messaggio)}</p>' if messaggio else "")
+    if siti:
+        righe = "".join(
+            f'<tr><td><code>{e(x.get("name",""))}</code></td>'
+            f'<td>{e(", ".join(x.get("domains", [])))}</td>'
+            f'<td><code>{e(x.get("address",""))}:{e(x.get("port",8443))}</code></td>'
+            f'<td><form method="post" action="/proxy" onsubmit="return confirm(\'Rimuovere il sito?\')">'
+            f'<input type="hidden" name="csrf" value="{{csrf}}">'
+            f'<input type="hidden" name="azione" value="rimuovi">'
+            f'<input type="hidden" name="name" value="{e(x.get("name",""))}">'
+            f'<button class="pericolo">Rimuovi</button></form></td></tr>'
+            for x in siti)
+        tabella = (f'<table><tr><th>Sito</th><th>Domini</th><th>Destinazione</th><th></th></tr>{righe}</table>')
+    else:
+        tabella = "<p>Nessun sito pubblicato. Aggiungine uno qui sotto.</p>"
+    corpo = f"""<h1>Proxy (siti pubblicati)</h1>{avviso}
+<p class="nota">Il proxy legge solo il nome del sito (SNI) e inoltra la connessione cifrata al server di destinazione: non decifra nulla e non tiene registri. Il certificato HTTPS sta sul server di destinazione.</p>
+<section><h2>Siti</h2>{tabella}</section>
+<section><h2>Aggiungi un sito</h2>
+<form method="post" action="/proxy" autocomplete="off">
+<input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="azione" value="aggiungi">
+<label>Nome breve (minuscole, cifre, _)<input name="name" required pattern="[a-z0-9][a-z0-9_]*" maxlength="63"></label>
+<label>Domini (uno o più, separati da spazio o virgola)<input name="domains" required placeholder="scuola.esempio.it demo.esempio.it"></label>
+<label>Indirizzo del server di destinazione<input name="address" required placeholder="10.0.0.20"></label>
+<label>Porta (di solito 8443)<input name="port" type="number" min="1" max="65535" value="8443"></label>
+<button>Aggiungi e pubblica</button></form></section>"""
+    return pagina("Proxy", corpo, utente, attivo="proxy")
 
 
 # --- server ------------------------------------------------------------------------------------
@@ -705,6 +795,13 @@ class Richiesta(http.server.BaseHTTPRequestHandler):
             conf = self.pannello.conf
             info = certificato(conf.get("sito", ""))
             return self.rispondi(200, self.con_csrf(pagina_certificato(info, bool(conf.get("sito")), s["utente"]), s["csrf"]))
+        if percorso == "/proxy":
+            if not s:
+                return self.vai("/accesso")
+            proxy, siti = siti_proxy()
+            if not proxy:
+                return self.rispondi(404, "Pagina inesistente.", "text/plain; charset=utf-8")
+            return self.rispondi(200, self.con_csrf(pagina_proxy(siti, s["utente"]), s["csrf"]))
         if percorso != "/":
             return self.rispondi(404, "Pagina inesistente.", "text/plain; charset=utf-8")
         if not s:
@@ -775,11 +872,37 @@ class Richiesta(http.server.BaseHTTPRequestHandler):
             time.sleep(1)
         return False, "L'operazione non ha ancora risposto. Ricarica la pagina tra poco per vedere il certificato."
 
+    def valida_proxy(self, dati, siti):
+        return nuovo_elenco(dati, siti)
+
+
+    def invia_proxy(self, req):
+        """Scrive la richiesta per il worker root e aspetta l'esito."""
+        try:
+            os.unlink(RISULTATO_PROXY)
+        except OSError:
+            pass
+        tmp = RICHIESTA_PROXY + ".tmp"
+        with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+            json.dump(req, f)
+        os.replace(tmp, RICHIESTA_PROXY)
+        scadenza = time.time() + ATTESA_PROXY
+        while time.time() < scadenza:
+            try:
+                with open(RISULTATO_PROXY) as f:
+                    r = json.load(f)
+                if str(r.get("id")) == str(req["id"]):
+                    return bool(r.get("ok")), str(r.get("messaggio", ""))
+            except (OSError, ValueError):
+                pass
+            time.sleep(1)
+        return False, "L'operazione non ha ancora risposto. Ricarica la pagina tra poco."
+
     def do_POST(self):
         if not self.controlla_rete():
             return
         percorso = urllib.parse.urlsplit(self.path).path
-        dati = self.modulo(65536 if percorso == "/certificato" else CORPO_MASSIMO)
+        dati = self.modulo(65536 if percorso in ("/certificato", "/proxy") else CORPO_MASSIMO)
         if dati is None or not self.stessa_origine():
             self.close_connection = True
             return self.rispondi(400, "Richiesta non valida.", "text/plain; charset=utf-8")
@@ -837,6 +960,24 @@ class Richiesta(http.server.BaseHTTPRequestHandler):
             info = certificato(conf.get("sito", ""))
             campi = {"messaggio": messaggio} if ok else {"errore": messaggio}
             return self.rispondi(200, self.con_csrf(pagina_certificato(info, bool(conf.get("sito")), utente, **campi), s["csrf"]))
+        if percorso == "/proxy":
+            token = cookie(self.headers.get("Cookie"), "eduwisp-management")
+            s = self.pannello.sessione(token)
+            if not s or s.get("completa") or not hmac.compare_digest(s["csrf"], dati.get("csrf", "")):
+                return self.vai("/accesso")
+            proxy, siti = siti_proxy()
+            if not proxy:
+                return self.rispondi(404, "Pagina inesistente.", "text/plain; charset=utf-8")
+            utente = s["utente"]
+            errore, nuovi = self.valida_proxy(dati, siti)
+            if errore:
+                return self.rispondi(200, self.con_csrf(pagina_proxy(siti, utente, errore=errore), s["csrf"]))
+            registra(f"proxy: {dati.get('azione')} richiesto da utente={utente!r} da {self.ip()}")
+            ok, messaggio = self.invia_proxy({"id": secrets.token_urlsafe(12), "siti": nuovi})
+            registra(f"proxy: esito={'ok' if ok else 'errore'}: {messaggio}")
+            _, siti = siti_proxy()
+            campi = {"messaggio": messaggio} if ok else {"errore": messaggio}
+            return self.rispondi(200, self.con_csrf(pagina_proxy(siti, utente, **campi), s["csrf"]))
         self.rispondi(404, "Pagina inesistente.", "text/plain; charset=utf-8")
 
 

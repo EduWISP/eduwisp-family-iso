@@ -1,0 +1,10 @@
+[Unit]
+Description=EduWISP: applica le modifiche ai siti del proxy (worker root)
+After=nginx.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /usr/lib/eduwisp-management/proxy-worker.py
+# Tocca solo i siti del proxy (nomi, domini, indirizzi): nessun dato personale.
+ProtectHome=yes
+PrivateTmp=yes
