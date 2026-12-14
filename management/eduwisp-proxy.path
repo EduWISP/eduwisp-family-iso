@@ -1,0 +1,9 @@
+[Unit]
+Description=EduWISP: richiesta di modifica dei siti del proxy dal pannello di gestione
+
+[Path]
+PathExists=/etc/eduwisp-management/proxy-request.json
+Unit=eduwisp-proxy.service
+
+[Install]
+WantedBy=multi-user.target
