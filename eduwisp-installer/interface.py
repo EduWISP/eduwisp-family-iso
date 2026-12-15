@@ -193,6 +193,11 @@ class Installatore(Gtk.Window):
         self.campo(b, "ip", "Indirizzo IP con la maschera", aiuto="Per esempio 192.168.1.29/24")
         self.campo(b, "gateway", "Gateway", aiuto="Per esempio 192.168.1.1")
         self.campo(b, "dns", "Server DNS", "9.9.9.9 1.1.1.1")
+        self.box_rete_wan = self._box(b)
+        self.box_rete_wan.add(etichetta("Solo proxy: qui sopra l'indirizzo della rete locale (LAN) e, come Gateway, "
+                                        "quello pubblico (di default). Qui sotto l'indirizzo pubblico (WAN).", "spiega"))
+        self.campo(self.box_rete_wan, "ip_wan", "Indirizzo IP pubblico (WAN) con la maschera",
+                   aiuto="Per esempio 203.0.113.10/29")
 
     def _box(self, parent):
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
@@ -393,6 +398,8 @@ class Installatore(Gtk.Window):
             self.set_default(self.avanti)  # nascosto in Installazione, perde il ruolo di predefinito
         self.avanti.set_sensitive(passo != riep)
         self.avanti.set_label({riep: "Cancella il disco e installa", codice: "Riavvia"}.get(passo, "Avanti"))
+        if passo == self.p("Rete"):
+            self.box_rete_wan.set_visible("proxy" in self.componenti_attivi())
         if passo == self.p("Server"):
             self.mostra_campi_server()
         if passo == self.p("Accesso") and not self.campi["amministrazione"].get_text():
@@ -411,8 +418,13 @@ class Installatore(Gtk.Window):
     def riassunto(self):
         comp = self.componenti_attivi()
         nomi = ", ".join(n for k, n, _ in self.COMPONENTI if k in comp)
+        if "proxy" in comp and self.r.get("ip_wan"):
+            rete = [f"Indirizzo locale (LAN): {self.r['ip']}",
+                    f"Indirizzo pubblico (WAN): {self.r['ip_wan']}   Gateway: {self.r['gateway']}"]
+        else:
+            rete = [f"Indirizzo: {self.r['ip']}   Gateway: {self.r['gateway']}"]
         righe = [f"Componenti: {nomi}", "", f"Disco da cancellare: {self.r['disco']}", "",
-                 f"Indirizzo: {self.r['ip']}   Gateway: {self.r['gateway']}", f"DNS: {self.r['dns']}", ""]
+                 *rete, f"DNS: {self.r['dns']}", ""]
         if "school" in comp:
             righe.append(f"Scuola: https://{self.r['sito_scuola']}" + ("   (con dati di esempio)" if self.r.get("demo") else ""))
         if "family" in comp:
