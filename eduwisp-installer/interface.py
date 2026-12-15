@@ -233,7 +233,7 @@ class Installatore(Gtk.Window):
         self.box_scuola.add(self.demo)
         self.box_famiglia = self._box(b)
         self.campo(self.box_famiglia, "sito_famiglia", "Dominio della Famiglia", aiuto="Per esempio famiglia.example.org")
-        # Proxy: siti pubblicati, uno per riga: nome indirizzo porta dominio1,dominio2
+        # Proxy: siti pubblicati, uno per riga: nome indirizzo porta domini (separati da spazio o virgola)
         self.box_proxy = self._box(b)
         self.box_proxy.add(etichetta("Siti pubblicati dal proxy, uno per riga:  nome  indirizzo  porta  domini"))
         self.proxy_siti = Gtk.TextView(monospace=True)
@@ -310,15 +310,7 @@ class Installatore(Gtk.Window):
     def proxy_siti_lista(self):
         buf = self.proxy_siti.get_buffer()
         testo = buf.get_text(buf.get_start_iter(), buf.get_end_iter(), False)
-        siti = []
-        for riga in testo.split("\n"):
-            parti = riga.split()
-            if len(parti) < 4:
-                continue
-            nome, indirizzo, porta, domini = parti[0], parti[1], parti[2], parti[3]
-            siti.append({"name": nome, "address": indirizzo,
-                         "port": int(porta) if porta.isdecimal() else porta, "domains": domini.split(",")})
-        return siti
+        return checks.parse_siti(testo)
 
     def esposto(self):
         return next(k for g, k in self.esposizione if g.get_active())

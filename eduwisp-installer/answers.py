@@ -78,6 +78,22 @@ def sito(r):
     return ""
 
 
+def parse_siti(testo):
+    """Converte il testo del passo Server in lista di siti, una riga per sito:
+    «nome indirizzo porta domini». I domini possono essere separati da spazi o da virgole:
+    tutti i campi dopo la porta sono domini."""
+    siti = []
+    for riga in testo.split("\n"):
+        parti = riga.split()
+        if len(parti) < 4:
+            continue
+        nome, indirizzo, porta = parti[0], parti[1], parti[2]
+        domini = [d for p in parti[3:] for d in p.split(",") if d]
+        siti.append({"name": nome, "address": indirizzo,
+                     "port": int(porta) if porta.isdecimal() else porta, "domains": domini})
+    return siti
+
+
 def proxy_siti(r):
     """Siti pubblicati dal Proxy: ogni backend con nome, indirizzo, porta e domini (unici)."""
     if "proxy" not in r.get("componenti", "").split():

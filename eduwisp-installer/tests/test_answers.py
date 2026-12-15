@@ -88,3 +88,16 @@ def test_certificato():
     assert R.certificato({**base, "dns_provider": "pippo"})      # provider sconosciuto
     assert R.certificato({**base, "dns_provider": "cloudflare"}) # mancano credenziali
     assert R.certificato({**base, "dns_provider": "cloudflare", "dns_credenziali": "dns_cloudflare_api_token = xyz"}) == ""
+
+
+def test_parse_siti_domini_multipli():
+    # Un sito con due domini separati da spazio: entrambi vanno catturati.
+    siti = R.parse_siti("demo 10.27.22.27 8443 demo-school.eduwisp.org demo-family.eduwisp.org")
+    assert siti == [{"name": "demo", "address": "10.27.22.27", "port": 8443,
+                     "domains": ["demo-school.eduwisp.org", "demo-family.eduwisp.org"]}]
+    # Separatore a virgola, più righe, e porta non numerica lasciata com'è.
+    siti = R.parse_siti("a 10.0.0.1 8443 x.example.org,y.example.org\nb 10.0.0.2 porta z.example.org")
+    assert siti[0]["domains"] == ["x.example.org", "y.example.org"]
+    assert siti[1] == {"name": "b", "address": "10.0.0.2", "port": "porta", "domains": ["z.example.org"]}
+    # Righe incomplete (meno di 4 campi) o vuote vengono ignorate.
+    assert R.parse_siti("\nsolo tre campi\n") == []
