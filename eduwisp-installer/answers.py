@@ -9,6 +9,25 @@ import re
 NOME = re.compile(r"([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}")
 EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 
+
+def accessi(r):
+    """Dove accedere e con quali credenziali, a fine installazione: una voce per componente
+    installato (anche più d'una), più il pannello di gestione. Usata dalla schermata finale e dal
+    file delle credenziali."""
+    comp = r.get("componenti", "").split()
+    ip = r.get("ip", "").split("/")[0]
+    utente, password = r.get("utente", "admin"), r.get("password", "")
+    righe = []
+    if "school" in comp and r.get("sito_scuola"):
+        righe.append(f"Scuola — https://{r['sito_scuola']}")
+    if "family" in comp and r.get("sito_famiglia"):
+        righe.append(f"Famiglia — https://{r['sito_famiglia']}")
+    if righe:
+        righe.append(f"    accesso: utente «{utente}», password «{password}»")
+    righe.append(f"Pannello di gestione — https://{ip}:9443")
+    righe.append("    accesso: utente «admin», con la password di root scelta qui")
+    return righe
+
 METODI_TLS = ("autofirmato", "carica", "http01", "dns01")
 PROVIDER_DNS = ("rfc2136", "cloudflare", "route53", "google", "desec", "infomaniak")
 
