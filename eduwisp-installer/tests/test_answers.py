@@ -88,3 +88,40 @@ def test_certificato():
     assert R.certificato({**base, "dns_provider": "pippo"})      # provider sconosciuto
     assert R.certificato({**base, "dns_provider": "cloudflare"}) # mancano credenziali
     assert R.certificato({**base, "dns_provider": "cloudflare", "dns_credenziali": "dns_cloudflare_api_token = xyz"}) == ""
+
+
+def test_parse_siti_domini_multipli():
+    # Un sito con due domini separati da spazio: entrambi vanno catturati.
+    siti = R.parse_siti("demo 10.27.22.27 8443 demo-school.eduwisp.org demo-family.eduwisp.org")
+    assert siti == [{"name": "demo", "address": "10.27.22.27", "port": 8443,
+                     "domains": ["demo-school.eduwisp.org", "demo-family.eduwisp.org"]}]
+    # Separatore a virgola, più righe, e porta non numerica lasciata com'è.
+    siti = R.parse_siti("a 10.0.0.1 8443 x.example.org,y.example.org\nb 10.0.0.2 porta z.example.org")
+    assert siti[0]["domains"] == ["x.example.org", "y.example.org"]
+    assert siti[1] == {"name": "b", "address": "10.0.0.2", "port": "porta", "domains": ["z.example.org"]}
+    # Righe incomplete (meno di 4 campi) o vuote vengono ignorate.
+    assert R.parse_siti("\nsolo tre campi\n") == []
+
+
+import engine as E  # noqa: E402
+
+
+def test_rete_proxy_due_schede():
+    base = dict(BUONE, componenti="proxy", ip="10.27.22.30/24",
+                ip_wan="194.28.98.62/29", gateway="194.28.98.57")
+    assert R.rete(base) == ""                              # WAN valida, gateway nella WAN
+    assert R.rete({**base, "ip_wan": "194.28.98.62"})      # WAN senza maschera
+    assert R.rete({**base, "ip_wan": ""})                  # WAN mancante
+    assert R.rete({**base, "gateway": "10.27.22.1"})       # gateway nella LAN, non nella WAN
+    assert R.rete({**base, "ip_wan": "10.27.22.40/24"})    # WAN sovrapposta alla LAN
+    assert R.rete(dict(BUONE, ip_wan="qualcosa")) == ""    # senza proxy, ip_wan è ignorato
+
+
+def test_genera_interfaces():
+    una = E.genera_interfaces("ens18", "10.0.0.5/24", "10.0.0.1")
+    assert "iface ens18 inet static" in una and "address 10.0.0.5/24" in una and "gateway 10.0.0.1" in una
+    due = E.genera_interfaces("ens18", "10.27.22.30/24", "194.28.98.57",
+                              scheda_wan="ens19", ip_wan="194.28.98.62/29")
+    lan = due.split("auto ens19")[0]
+    assert "10.27.22.30/24" in lan and "gateway" not in lan          # LAN senza gateway di default
+    assert "iface ens19 inet static" in due and "address 194.28.98.62/29" in due and "gateway 194.28.98.57" in due

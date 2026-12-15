@@ -111,6 +111,24 @@ def scheda_di_rete():
     return schede[0]
 
 
+def schede_di_rete():
+    """Tutte le schede fisiche, in ordine di nome (la prima è la LAN, la seconda la WAN sul proxy)."""
+    return sorted(n for n in os.listdir("/sys/class/net") if os.path.exists(f"/sys/class/net/{n}/device"))
+
+
+def genera_interfaces(scheda, ip, gateway, scheda_wan=None, ip_wan=None):
+    """Contenuto di /etc/network/interfaces. Con una sola scheda: indirizzo e gateway di default.
+    Con due (proxy): la LAN porta solo l'indirizzo locale, la WAN porta l'indirizzo pubblico e il
+    gateway di default, così il traffico pubblico resta simmetrico."""
+    out = "auto lo\niface lo inet loopback\n\n"
+    if scheda_wan and ip_wan:
+        out += f"auto {scheda}\niface {scheda} inet static\n    address {ip}\n\n"
+        out += f"auto {scheda_wan}\niface {scheda_wan} inet static\n    address {ip_wan}\n    gateway {gateway}\n"
+    else:
+        out += f"auto {scheda}\niface {scheda} inet static\n    address {ip}\n    gateway {gateway}\n"
+    return out
+
+
 def prepara_disco(disco, codice):
     esegui("wipefs", "-a", disco)
     esegui("sgdisk", "-Z", disco)
@@ -171,6 +189,9 @@ def monta_dati(cart):
 
 def configura(r, p, cart):
     r["scheda"] = scheda_di_rete()
+    if r.get("ip_wan"):
+        altre = [n for n in schede_di_rete() if n != r["scheda"]]
+        r["scheda_wan"] = altre[0] if altre else None
     uuid = {k: leggi("blkid", "-s", "UUID", "-o", "value", p[k]) for k in ("efi", "sistema", "dati")}
     pid_swap = leggi("blkid", "-s", "PARTUUID", "-o", "value", p["swap"])
     scrivi("/etc/crypttab", f"cswap PARTUUID={pid_swap} /dev/urandom swap,cipher=aes-xts-plain64,size=512\n", 0o600)
@@ -180,8 +201,9 @@ def configura(r, p, cart):
     nome = r["sito"].split(".")[0]
     scrivi("/etc/hostname", r["sito"] + "\n")
     scrivi("/etc/hosts", f"127.0.0.1 localhost\n{r['ip'].split('/')[0]} {r['sito']} {nome}\n::1 localhost ip6-localhost ip6-loopback\n")
-    scrivi("/etc/network/interfaces", "auto lo\niface lo inet loopback\n\n"
-           f"auto {r['scheda']}\niface {r['scheda']} inet static\n    address {r['ip']}\n    gateway {r['gateway']}\n")
+    scrivi("/etc/network/interfaces",
+           genera_interfaces(r["scheda"], r["ip"], r["gateway"],
+                             scheda_wan=r.get("scheda_wan"), ip_wan=r.get("ip_wan")))
     scrivi("/etc/resolv.conf", "".join(f"nameserver {d}\n" for d in r["dns"].split()))
     scrivi("/etc/default/keyboard", 'XKBMODEL="pc105"\nXKBLAYOUT="it"\n')
     scrivi("/etc/machine-id", "")

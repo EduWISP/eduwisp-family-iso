@@ -28,9 +28,27 @@ def rete(r):
         return "Indirizzo IP: scrivilo con la maschera, per esempio 192.168.1.29/24."
     if i.ip in (i.network.network_address, i.network.broadcast_address):
         return "Indirizzo IP: questo è l'indirizzo della rete, non di un server."
+    # Il proxy ha una seconda scheda (WAN): là sta l'indirizzo pubblico e il gateway di default;
+    # la LAN resta rete locale senza gateway proprio.
+    proxy = "proxy" in r.get("componenti", "").split()
+    if proxy:
+        try:
+            w = ipaddress.IPv4Interface(r.get("ip_wan", ""))
+        except ValueError:
+            w = None
+        if w is None or "/" not in r.get("ip_wan", "") or w.network.prefixlen > 30 or w.network.prefixlen < 8:
+            return "Indirizzo IP pubblico (WAN): scrivilo con la maschera, per esempio 203.0.113.10/29."
+        if w.ip in (w.network.network_address, w.network.broadcast_address):
+            return "Indirizzo IP pubblico (WAN): questo è l'indirizzo della rete, non di un server."
+        if w.network.overlaps(i.network):
+            return "Le reti locale (LAN) e pubblica (WAN) non possono sovrapporsi."
+        rete_gw, ip_proprio = w.network, w.ip
+    else:
+        rete_gw, ip_proprio = i.network, i.ip
     g = _ip(r["gateway"])
-    if g is None or g not in i.network or g == i.ip:
-        return "Gateway: deve essere un altro indirizzo della stessa rete."
+    if g is None or g not in rete_gw or g == ip_proprio:
+        return ("Gateway pubblico: deve essere un altro indirizzo della rete pubblica (WAN)."
+                if proxy else "Gateway: deve essere un altro indirizzo della stessa rete.")
     dns = r["dns"].split()
     if not dns or any(_ip(d) is None for d in dns):
         return "DNS: scrivi uno o più indirizzi IP, separati da spazi."
@@ -76,6 +94,22 @@ def sito(r):
     if "school" in c and "family" in c and r.get("sito_scuola") == r.get("sito_famiglia"):
         return "Scuola e Famiglia devono avere due domini diversi."
     return ""
+
+
+def parse_siti(testo):
+    """Converte il testo del passo Server in lista di siti, una riga per sito:
+    «nome indirizzo porta domini». I domini possono essere separati da spazi o da virgole:
+    tutti i campi dopo la porta sono domini."""
+    siti = []
+    for riga in testo.split("\n"):
+        parti = riga.split()
+        if len(parti) < 4:
+            continue
+        nome, indirizzo, porta = parti[0], parti[1], parti[2]
+        domini = [d for p in parti[3:] for d in p.split(",") if d]
+        siti.append({"name": nome, "address": indirizzo,
+                     "port": int(porta) if porta.isdecimal() else porta, "domains": domini})
+    return siti
 
 
 def proxy_siti(r):
