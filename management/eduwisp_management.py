@@ -382,6 +382,7 @@ def pagina(titolo, corpo, utente="", attivo=""):
         if os.path.exists(SITI_PROXY):
             voci.append(("/proxy", "Proxy", "proxy"))
         voci.append(("/certificato", "Certificato", "certificato"))
+        voci.append(("/sicurezza", "Sicurezza", "sicurezza"))
         schede = '<nav class="schede">' + "".join(
             f'<a href="{h}"{" class=\"qui\"" if k == attivo else ""}>{e(t)}</a>' for h, t, k in voci) + "</nav>"
     return f"""<!doctype html>
@@ -401,22 +402,33 @@ def pagina_accesso(errore="", messaggio=""):
 <label>Utente<input name="utente" required autocomplete="username" autocapitalize="none" spellcheck="false" autofocus></label>
 <label>Password<input name="password" type="password" required autocomplete="current-password"></label>
 <label>Codice OTP (app Authenticator)<input name="codice" inputmode="numeric" pattern="[0-9]{{6}}" maxlength="6" autocomplete="one-time-code"></label>
-<p class="nota">Al primo accesso: utente <code>admin</code>, la password di root scelta nell'installatore, codice vuoto.</p>
+<p class="nota">Utente <code>admin</code> e la password di root scelta nell'installatore. Il codice serve solo se hai attivato l'app di autenticazione; altrimenti lascialo vuoto.</p>
 <button>Entra</button></form></section>""")
 
 
-def pagina_completa(segreto, utente, errore=""):
-    avviso = f'<p class="errore" role="alert">{e(errore)}</p>' if errore else ""
-    return pagina("Primo accesso", f"""<section class="accesso larga"><h1>Primo accesso</h1>{avviso}
-<p>Prima di vedere il server scegli una password nuova e collega l'app di autenticazione (Aegis, FreeOTP, Google Authenticator…).</p>
-<form method="post" action="/first-login" autocomplete="off">
-<input type="hidden" name="csrf" value="{{csrf}}">
-<label>Nuova password (almeno 12 caratteri)<input name="nuova" type="password" required minlength="12" autocomplete="new-password"></label>
-<label>Ripeti la nuova password<input name="ripetuta" type="password" required minlength="12" autocomplete="new-password"></label>
-<p>Inquadra il QR con l'app:</p><img src="/qr.svg" alt="QR per l'app di autenticazione" class="qr" width="220" height="220">
+def pagina_sicurezza(attivo, segreto, utente, messaggio="", errore=""):
+    avviso = (f'<p class="errore" role="alert">{e(errore)}</p>' if errore else "") + \
+        (f'<p class="fatto" role="status">{e(messaggio)}</p>' if messaggio else "")
+    if attivo:
+        corpo = """<p>La verifica in due passaggi (app di autenticazione) è <strong>attiva</strong>: ad ogni accesso chiede anche il codice dell'app.</p>
+<form method="post" action="/sicurezza" onsubmit="return confirm('Disattivare la verifica in due passaggi?')">
+<input type="hidden" name="csrf" value="{csrf}"><input type="hidden" name="azione" value="disattiva">
+<button class="pericolo">Disattiva la verifica in due passaggi</button></form>"""
+    elif segreto:
+        corpo = f"""<p>Inquadra il QR con l'app (Aegis, FreeOTP, Google Authenticator…):</p>
+<img src="/qr.svg" alt="QR per l'app di autenticazione" class="qr" width="220" height="220">
 <p class="nota">Oppure inserisci a mano la chiave: <code>{e(segreto)}</code></p>
-<label>Codice OTP (le 6 cifre dell'app Authenticator)<input name="codice" inputmode="numeric" pattern="[0-9]{{6}}" maxlength="6" required autocomplete="one-time-code"></label>
-<button>Salva e torna all'accesso</button></form></section>""", utente)
+<form method="post" action="/sicurezza" autocomplete="off">
+<input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="azione" value="conferma">
+<label>Codice OTP (le 6 cifre dell'app)<input name="codice" inputmode="numeric" pattern="[0-9]{{6}}" maxlength="6" required autocomplete="one-time-code"></label>
+<button>Attiva la verifica in due passaggi</button></form>"""
+    else:
+        corpo = """<p>La verifica in due passaggi è <strong>facoltativa</strong> e ora <strong>non è attiva</strong>: entri con utente e password.</p>
+<p>Attivala per chiedere anche un codice dell'app di autenticazione ad ogni accesso: consigliato, perché il pannello ha accesso completo al server.</p>
+<form method="post" action="/sicurezza">
+<input type="hidden" name="csrf" value="{csrf}"><input type="hidden" name="azione" value="avvia">
+<button>Attiva la verifica in due passaggi</button></form>"""
+    return pagina("Sicurezza", f'<section class="accesso larga"><h1>Sicurezza</h1>{avviso}{corpo}</section>', utente, "sicurezza")
 
 
 def qr_svg(testo):
@@ -654,47 +666,64 @@ class Pannello:
         dati = self.utenti.get(nome) if nome_valido(nome) else None
         buona = password_giusta(password, dati["password"] if dati else IMPRONTA_FINTA) and dati is not None
         passo = None
-        if buona and dati.get("da_completare"):
-            passo = 0
-        elif buona:
+        if buona and dati.get("totp"):
             with self.blocco:
                 passo = passo_totp_valido(dati["totp"], codice, ultimo=self.ultimo_passo.get(nome, -1))
                 if passo is not None:
                     self.ultimo_passo[nome] = passo
+        elif buona:
+            passo = 0  # 2FA facoltativo non attivo: si entra con la sola password (ADR-0033)
         if not buona or passo is None:
             self.sbagliato("ip:" + ip, "utente:" + nome)
             registra(f"accesso RIFIUTATO utente={nome!r} da {ip}")
             return None, "Utente, password o codice non validi."
         token = secrets.token_urlsafe(32)
-        completa = bool(dati.get("da_completare"))
         with self.blocco:
-            self.sessioni[token] = {"utente": nome, "inizio": time.time(), "ultima": time.time(), "csrf": secrets.token_urlsafe(24),
-                                    "completa": completa, "segreto": segreto_totp() if completa else ""}
-        registra(f"accesso riuscito utente={nome!r} da {ip}" + (" (primo accesso da completare)" if completa else ""))
+            self.sessioni[token] = {"utente": nome, "inizio": time.time(), "ultima": time.time(),
+                                    "csrf": secrets.token_urlsafe(24), "segreto_2fa": ""}
+        registra(f"accesso riuscito utente={nome!r} da {ip}")
         return token, ""
 
-    def completa(self, token, nuova, ripetuta, codice, ip):
-        """Primo accesso: nuova password e app di autenticazione. Restituisce un errore o ""."""
+    def avvia_2fa(self, token):
+        """Attivazione facoltativa del 2FA: genera un segreto e lo tiene in sessione fino alla conferma."""
         s = self.sessione(token)
-        if not s or not s.get("completa"):
-            return "Sessione scaduta: entra di nuovo."
+        if not s:
+            return None
+        if not s.get("segreto_2fa"):
+            s["segreto_2fa"] = segreto_totp()
+        return s["segreto_2fa"]
+
+    def attiva_2fa(self, token, codice, ip):
+        """Conferma il 2FA con un codice dell'app. Restituisce un errore o ""."""
+        s = self.sessione(token)
+        if not s or not s.get("segreto_2fa"):
+            return "Sessione scaduta: riprova."
+        if passo_totp_valido(s["segreto_2fa"], codice) is None:
+            return "Codice non valido: controlla che l'ora del telefono sia giusta e riprova."
         dati = self.utenti.get(s["utente"], {})
-        errore = password_debole(nuova, ripetuta)
-        if not errore and password_giusta(nuova, dati.get("password", IMPRONTA_FINTA)):
-            errore = "La nuova password deve essere diversa da quella dell'installazione."
-        if not errore and passo_totp_valido(s["segreto"], codice) is None:
-            errore = "Codice non valido: controlla che l'ora del telefono sia giusta e riprova."
-        if errore:
-            return errore
         with self.blocco:
             nuovi = dict(self.utenti)
-            nuovi[s["utente"]] = {"password": impronta_password(nuova), "totp": s["segreto"],
-                                  "creato": dati.get("creato", ""), "completato": time.strftime("%Y-%m-%d %H:%M")}
+            nuovi[s["utente"]] = {**dati, "totp": s["segreto_2fa"]}
+            nuovi[s["utente"]].pop("da_completare", None)
             salva_utenti(nuovi)
             self.utenti = nuovi
-        self.esci(token)
-        registra(f"primo accesso completato utente={s['utente']!r} da {ip}")
+        s["segreto_2fa"] = ""
+        registra(f"2FA attivato utente={s['utente']!r} da {ip}")
         return ""
+
+    def disattiva_2fa(self, token, ip):
+        """Disattiva il 2FA: si torna all'accesso con la sola password."""
+        s = self.sessione(token)
+        if not s:
+            return
+        dati = self.utenti.get(s["utente"], {})
+        with self.blocco:
+            nuovi = dict(self.utenti)
+            nuovi[s["utente"]] = {**dati, "totp": ""}
+            salva_utenti(nuovi)
+            self.utenti = nuovi
+        s["segreto_2fa"] = ""
+        registra(f"2FA disattivato utente={s['utente']!r} da {ip}")
 
     def sessione(self, token):
         if not token:
@@ -782,13 +811,16 @@ class Richiesta(http.server.BaseHTTPRequestHandler):
             fatto = "Fatto. Entra con la nuova password e il codice dell'app." if "fatto" in urllib.parse.urlsplit(self.path).query else ""
             return self.rispondi(200, self.con_csrf(pagina_accesso(messaggio=fatto), csrf),
                                  extra=[("Set-Cookie", f"eduwisp-csrf={csrf}; Path=/; Secure; HttpOnly; SameSite=Strict")])
-        if s and s.get("completa"):
-            if percorso == "/qr.svg":
-                conf = self.pannello.conf
-                return self.rispondi(200, qr_svg(uri_totp(s["utente"], s["segreto"], conf.get("nome") or socket.getfqdn())), "image/svg+xml")
-            if percorso == "/first-login":
-                return self.rispondi(200, self.con_csrf(pagina_completa(s["segreto"], s["utente"]), s["csrf"]))
-            return self.vai("/first-login")
+        if percorso == "/qr.svg":
+            if not s or not s.get("segreto_2fa"):
+                return self.vai("/sicurezza" if s else "/accesso")
+            conf = self.pannello.conf
+            return self.rispondi(200, qr_svg(uri_totp(s["utente"], s["segreto_2fa"], conf.get("nome") or socket.getfqdn())), "image/svg+xml")
+        if percorso == "/sicurezza":
+            if not s:
+                return self.vai("/accesso")
+            attivo = bool(self.pannello.utenti.get(s["utente"], {}).get("totp"))
+            return self.rispondi(200, self.con_csrf(pagina_sicurezza(attivo, s.get("segreto_2fa", ""), s["utente"]), s["csrf"]))
         if percorso == "/certificato":
             if not s:
                 return self.vai("/accesso")
@@ -918,15 +950,24 @@ class Richiesta(http.server.BaseHTTPRequestHandler):
                                      extra=[("Set-Cookie", f"eduwisp-csrf={csrf}; Path=/; Secure; HttpOnly; SameSite=Strict")])
             return self.vai("/", extra=[("Set-Cookie", f"eduwisp-management={token}; Path=/; Secure; HttpOnly; SameSite=Strict"),
                                         ("Set-Cookie", "eduwisp-csrf=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0")])
-        if percorso == "/first-login":
+        if percorso == "/sicurezza":
             token = cookie(self.headers.get("Cookie"), "eduwisp-management")
             s = self.pannello.sessione(token)
-            if not s or not s.get("completa") or not hmac.compare_digest(s["csrf"], dati.get("csrf", "")):
+            if not s or not hmac.compare_digest(s["csrf"], dati.get("csrf", "")):
                 return self.vai("/accesso")
-            errore = self.pannello.completa(token, dati.get("nuova", ""), dati.get("ripetuta", ""), dati.get("codice", "").strip(), self.ip())
-            if errore:
-                return self.rispondi(200, self.con_csrf(pagina_completa(s["segreto"], s["utente"], errore), s["csrf"]))
-            return self.vai("/accesso?fatto", extra=[("Set-Cookie", "eduwisp-management=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0")])
+            azione = dati.get("azione", "")
+            if azione == "avvia":
+                self.pannello.avvia_2fa(token)
+                return self.vai("/sicurezza")
+            if azione == "conferma":
+                errore = self.pannello.attiva_2fa(token, dati.get("codice", "").strip(), self.ip())
+                attivo = bool(self.pannello.utenti.get(s["utente"], {}).get("totp"))
+                msg = "Verifica in due passaggi attivata." if attivo and not errore else ""
+                return self.rispondi(200, self.con_csrf(pagina_sicurezza(attivo, s.get("segreto_2fa", ""), s["utente"], msg, errore), s["csrf"]))
+            if azione == "disattiva":
+                self.pannello.disattiva_2fa(token, self.ip())
+                return self.rispondi(200, self.con_csrf(pagina_sicurezza(False, "", s["utente"], "Verifica in due passaggi disattivata."), s["csrf"]))
+            return self.vai("/sicurezza")
         if percorso == "/esci":
             token = cookie(self.headers.get("Cookie"), "eduwisp-management")
             s = self.pannello.sessione(token)
@@ -937,7 +978,7 @@ class Richiesta(http.server.BaseHTTPRequestHandler):
         if percorso == "/certificato":
             token = cookie(self.headers.get("Cookie"), "eduwisp-management")
             s = self.pannello.sessione(token)
-            if not s or s.get("completa") or not hmac.compare_digest(s["csrf"], dati.get("csrf", "")):
+            if not s or not hmac.compare_digest(s["csrf"], dati.get("csrf", "")):
                 return self.vai("/accesso")
             conf = self.pannello.conf
             utente = s["utente"]
@@ -963,7 +1004,7 @@ class Richiesta(http.server.BaseHTTPRequestHandler):
         if percorso == "/proxy":
             token = cookie(self.headers.get("Cookie"), "eduwisp-management")
             s = self.pannello.sessione(token)
-            if not s or s.get("completa") or not hmac.compare_digest(s["csrf"], dati.get("csrf", "")):
+            if not s or not hmac.compare_digest(s["csrf"], dati.get("csrf", "")):
                 return self.vai("/accesso")
             proxy, siti = siti_proxy()
             if not proxy:
@@ -1088,7 +1129,7 @@ def iniziale(nome):
     if len(password) < 12:
         sys.exit("Password troppo corta.")
     utenti = carica_json(UTENTI, {})
-    utenti[nome] = {"password": impronta_password(password), "totp": "", "da_completare": True,
+    utenti[nome] = {"password": impronta_password(password), "totp": "",
                     "creato": time.strftime("%Y-%m-%d %H:%M")}
     salva_utenti(utenti)
 

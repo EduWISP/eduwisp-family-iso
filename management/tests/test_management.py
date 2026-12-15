@@ -66,7 +66,7 @@ def test_nomi():
 @pytest.fixture
 def pannello(monkeypatch, tmp_path):
     monkeypatch.setattr(G, "UTENTI", str(tmp_path / "utenti.json"))
-    utenti = {"admin": {"password": G.impronta_password("password-installatore"), "totp": "", "da_completare": True},
+    utenti = {"admin": {"password": G.impronta_password("password-installatore"), "totp": ""},
               "michele": {"password": G.impronta_password("password-di-michele"), "totp": SEGRETO}}
     return G.Pannello({"reti": ["127.0.0.0/8"], "nome": "prova"}, utenti)
 
@@ -74,7 +74,7 @@ def pannello(monkeypatch, tmp_path):
 def test_accesso_con_codice(pannello):
     codice = G.codice_totp(SEGRETO, int(time.time() // 30))
     token, errore = pannello.accedi("michele", "password-di-michele", codice, "127.0.0.1")
-    assert token and not errore and not pannello.sessione(token)["completa"]
+    assert token and not errore and pannello.sessione(token)["segreto_2fa"] == ""
     # Lo stesso codice non vale una seconda volta.
     assert pannello.accedi("michele", "password-di-michele", codice, "127.0.0.2")[0] is None
     assert pannello.accedi("michele", "password-di-michele", "", "127.0.0.3")[0] is None
@@ -82,22 +82,35 @@ def test_accesso_con_codice(pannello):
     assert pannello.accedi("nessuno", "password-di-michele", codice, "127.0.0.5")[1] == "Utente, password o codice non validi."
 
 
-def test_primo_accesso(pannello):
+def test_accesso_sola_password_senza_2fa(pannello):
+    # 2FA facoltativo non attivo: si entra con la sola password, il codice è ignorato.
+    token, errore = pannello.accedi("admin", "password-installatore", "", "127.0.0.1")
+    assert token and not errore
+    assert pannello.accedi("admin", "password-installatore", "000000", "127.0.0.2")[0]  # codice ininfluente
+    assert pannello.accedi("admin", "sbagliata-sbagliata", "", "127.0.0.3")[0] is None
+
+
+def test_attiva_e_disattiva_2fa(pannello):
     token, _ = pannello.accedi("admin", "password-installatore", "", "127.0.0.1")
-    s = pannello.sessione(token)
-    assert s["completa"] and s["segreto"]
-    codice = G.codice_totp(s["segreto"], int(time.time() // 30))
-    assert "diversa" in pannello.completa(token, "password-installatore", "password-installatore", codice, "127.0.0.1")
-    assert pannello.completa(token, "nuova-password-1", "nuova-password-2", codice, "127.0.0.1")
-    assert "Codice" in pannello.completa(token, "nuova-password-1", "nuova-password-1", "000000", "127.0.0.1")
-    assert pannello.completa(token, "nuova-password-1", "nuova-password-1", codice, "127.0.0.1") == ""
-    assert pannello.sessione(token) is None  # si rientra da capo
+    segreto = pannello.avvia_2fa(token)
+    assert segreto and pannello.sessione(token)["segreto_2fa"] == segreto
+    # Codice sbagliato: non attiva.
+    assert "Codice" in pannello.attiva_2fa(token, "000000", "127.0.0.1")
+    codice = G.codice_totp(segreto, int(time.time() // 30))
+    assert pannello.attiva_2fa(token, codice, "127.0.0.1") == ""
     salvati = json.load(open(G.UTENTI))
-    assert "da_completare" not in salvati["admin"] and salvati["admin"]["totp"] == s["segreto"]
+    assert salvati["admin"]["totp"] == segreto and "da_completare" not in salvati["admin"]
     assert os.stat(G.UTENTI).st_mode & 0o077 == 0
-    # Ora la vecchia password e l'accesso senza codice non valgono più.
-    assert pannello.accedi("admin", "password-installatore", "", "127.0.0.9")[0] is None
-    assert pannello.accedi("admin", "nuova-password-1", "", "127.0.0.9")[0] is None
+    assert pannello.sessione(token)["segreto_2fa"] == ""
+    # Ora l'accesso senza codice non basta più; con il codice sì.
+    assert pannello.accedi("admin", "password-installatore", "", "127.0.0.4")[0] is None
+    nuovo = G.codice_totp(segreto, int(time.time() // 30))
+    token2, _ = pannello.accedi("admin", "password-installatore", nuovo, "127.0.0.5")
+    assert token2
+    # Disattivazione: si torna alla sola password.
+    pannello.disattiva_2fa(token2, "127.0.0.5")
+    assert json.load(open(G.UTENTI))["admin"]["totp"] == ""
+    assert pannello.accedi("admin", "password-installatore", "", "127.0.0.6")[0]
 
 
 def test_troppi_tentativi(pannello):
@@ -140,8 +153,7 @@ def dal_vivo(tmp_path, monkeypatch):
 
     def avvia(reti):
         G.Richiesta.pannello = G.Pannello({"reti": reti, "nome": "prova"},
-                                          {"admin": {"password": G.impronta_password("password-installatore"), "totp": "",
-                                                     "da_completare": True}})
+                                          {"admin": {"password": G.impronta_password("password-installatore"), "totp": ""}})
         server = G.Server(("::", 0), G.Richiesta, contesto)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         return server
@@ -211,21 +223,23 @@ def test_percorso_completo(dal_vivo):
     codice, intestazioni, _ = chiedi(porta, "POST", "/accesso", {"utente": "admin", "password": "password-installatore", "csrf": csrf}, csrf_cookie)
     assert codice == 303 and intestazioni["Location"] == "/"
     sessione = [p for p in biscotti(intestazioni).split("; ") if p.startswith("eduwisp-management=")][0]
-    # Prima di tutto il primo accesso: lo stato del server non si vede.
-    assert chiedi(porta, "GET", "/", cookie=sessione)[1]["Location"] == "/first-login"
-    codice, _, testo = chiedi(porta, "GET", "/first-login", cookie=sessione)
-    assert codice == 200 and "Primo accesso" in testo
+    # Niente cambio password forzato: si entra subito nello stato del server (2FA facoltativo).
+    codice, _, testo = chiedi(porta, "GET", "/", cookie=sessione)
+    assert codice == 200 and "Dati cifrati" in testo and 'href="/certificato"' in testo and 'href="/sicurezza"' in testo
+    # Attivazione facoltativa del 2FA dalla scheda Sicurezza.
     s = G.Richiesta.pannello.sessione(sessione.split("=", 1)[1])
-    nuovo = G.codice_totp(s["segreto"], int(time.time() // 30))
-    codice, intestazioni, _ = chiedi(porta, "POST", "/first-login", {"nuova": "nuova-password-1", "ripetuta": "nuova-password-1",
-                                                                       "codice": nuovo, "csrf": s["csrf"]}, sessione)
-    assert codice == 303 and intestazioni["Location"] == "/accesso?fatto"
-    assert chiedi(porta, "GET", "/", cookie=sessione)[0] == 303  # sessione chiusa
-    # Si rientra con la nuova password e il codice (del passo successivo: lo stesso non vale due volte).
+    codice, _, _ = chiedi(porta, "POST", "/sicurezza", {"azione": "avvia", "csrf": s["csrf"]}, sessione)
+    assert codice == 303
+    segreto = G.Richiesta.pannello.sessione(sessione.split("=", 1)[1])["segreto_2fa"]
+    assert segreto and chiedi(porta, "GET", "/qr.svg", cookie=sessione)[0] == 200
+    nuovo = G.codice_totp(segreto, int(time.time() // 30))
+    codice, _, testo = chiedi(porta, "POST", "/sicurezza", {"azione": "conferma", "codice": nuovo, "csrf": s["csrf"]}, sessione)
+    assert codice == 200 and "attivata" in testo
+    # Da ora il codice serve davvero: si rientra con password e codice del passo successivo.
     _, intestazioni, _ = chiedi(porta, "GET", "/accesso")
     csrf_cookie = biscotti(intestazioni)
-    dopo = G.codice_totp(s["segreto"], int(time.time() // 30) + 1)
-    codice, intestazioni, _ = chiedi(porta, "POST", "/accesso", {"utente": "admin", "password": "nuova-password-1", "codice": dopo,
+    dopo = G.codice_totp(segreto, int(time.time() // 30) + 1)
+    codice, intestazioni, _ = chiedi(porta, "POST", "/accesso", {"utente": "admin", "password": "password-installatore", "codice": dopo,
                                                                 "csrf": csrf_cookie.split("=", 1)[1]}, csrf_cookie)
     sessione = [p for p in biscotti(intestazioni).split("; ") if p.startswith("eduwisp-management=")][0]
     codice, _, testo = chiedi(porta, "GET", "/", cookie=sessione)
