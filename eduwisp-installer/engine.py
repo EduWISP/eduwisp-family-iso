@@ -366,5 +366,7 @@ if __name__ == "__main__":
     if sys.argv[1:] == ["riavvia"]:
         with open("/proc/cmdline") as f:
             if "eduwisp.installer" in f.read().split():
-                # Un solo --force: non aspetta i servizi, ma smonta tutto prima di riavviare.
-                subprocess.run(["systemctl", "reboot", "--force"], check=False)
+                # Riavvio ordinato (niente --force): così live-boot, nell'initramfs di shutdown,
+                # smonta ed espelle il supporto di installazione (come fa Debian). Senza l'espulsione
+                # il firmware ripartirebbe dalla ISO invece che dal disco appena installato.
+                subprocess.run(["systemctl", "reboot"], check=False)

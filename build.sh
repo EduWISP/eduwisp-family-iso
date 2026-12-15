@@ -94,11 +94,11 @@ set color_highlight=white/blue
 set menu_color_normal=white/black
 set menu_color_highlight=white/blue
 menuentry 'Installa EduWISP (beta)' {
-  linux /live/vmlinuz boot=live noprompt noeject eduwisp.installer quiet
+  linux /live/vmlinuz boot=live noprompt eduwisp.installer quiet
   initrd /live/initrd.img
 }
 menuentry 'Installa EduWISP (beta), grafica semplice' {
-  linux /live/vmlinuz boot=live noprompt noeject eduwisp.installer nomodeset quiet
+  linux /live/vmlinuz boot=live noprompt eduwisp.installer nomodeset quiet
   initrd /live/initrd.img
 }
 G
