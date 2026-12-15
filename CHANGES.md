@@ -1,7 +1,10 @@
 # Changelog — eduwisp-iso
 
-## Non rilasciato / Unreleased
+## v1.1.0 — 2026-12-16
 
+- Installer: scegliendo **Proxy** o **Backup**, Scuola e Famiglia ora si **deselezionano** (prima restavano attive ma disabilitate, lasciando la scelta non valida e bloccando il passo Componenti). / *Installer: choosing Proxy or Backup now deselects School and Family (before they stayed active but disabled, blocking the step).*
+- Installer: prima del riavvio, la schermata finale e il file `/root/EDUWISP-CREDENZIALI.txt` elencano **dove accedere** (URL dei componenti installati + pannello di gestione) con **utente e password** scelti. / *Installer: before reboot, the final screen and credentials file list where to sign in (installed components' URLs + management panel) with the chosen username and password.*
+- Installer: **tastiera** scelta all'avvio (predefinita Italiana, modificabile); si applica subito all'ambiente d'installazione e viene scritta nel sistema installato. / *Installer: keyboard layout chosen at start (Italian by default, changeable); applied immediately and written to the installed system.*
 - Installer: al termine, il riavvio **espelle il supporto di installazione** (come fa Debian), così la macchina riparte dal disco e non di nuovo dalla ISO. Tolti `noeject` dai parametri di avvio e `--force` dal riavvio, perché l'espulsione avviene nell'initramfs di shutdown di live-boot. / *Installer: on finish, reboot now ejects the install media (like Debian) so the machine boots from disk, not the ISO again.*
 - Installer: il **Proxy** si installa con due schede di rete — l'indirizzo pubblico (WAN) con il gateway di default e la LAN per la rete locale — invece di una sola. Prima l'installer configurava una sola scheda e il proxy restava senza connettività pubblica. Emerso dal reset da ISO v1.0.10. / *Installer: the Proxy is set up with two NICs (public WAN with the default gateway + local LAN) instead of one; before, only one NIC was configured and the proxy had no public connectivity.*
 - Installer: il passo Server del proxy accetta più domini per sito, separati da spazio o virgola; prima prendeva solo il primo e gli altri sparivano da `sites.json`. Emerso dal reset da ISO v1.0.10. / *Installer: the proxy Server step accepts multiple domains per site (space- or comma-separated); only the first was kept before.*
