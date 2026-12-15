@@ -139,10 +139,24 @@ class Installatore(Gtk.Window):
         self.campi[nome] = e
         return e
 
+    TASTIERE = [("it", "Italiana"), ("us", "Americana (US)"), ("gb", "Britannica (UK)"),
+                ("de", "Tedesca"), ("fr", "Francese"), ("es", "Spagnola"), ("ch", "Svizzera")]
+
     def benvenuto(self, b):
         b.add(etichetta("Questo programma installa un server EduWISP."))
         b.add(etichetta("Ti servono: un indirizzo IP libero, un dominio e la connessione a Internet."))
         b.add(etichetta("Versione beta: usa solo dati di esempio, mai dati veri di minori.", "avviso"))
+        b.add(etichetta("Tastiera (cambiala se i tasti non corrispondono):", "spiega"))
+        self.tastiera = Gtk.ComboBoxText()
+        for codice, nome in self.TASTIERE:
+            self.tastiera.append(codice, nome)
+        self.tastiera.connect("changed", self._cambia_tastiera)
+        self.tastiera.set_active_id("it")  # default italiano; applica subito setxkbmap
+        b.add(self.tastiera)
+
+    def _cambia_tastiera(self, combo):
+        layout = combo.get_active_id() or "it"
+        subprocess.run(["setxkbmap", layout], check=False)
 
     COMPONENTI = [
         ("school", "Scuola", "Il server della scuola: registro, dispositivi, app Studente."),
@@ -169,11 +183,18 @@ class Installatore(Gtk.Window):
         return [k for k, c in self.componenti_scelte.items() if c.get_active()]
 
     def aggiorna_componenti(self):
-        """Proxy e Backup escludono tutto il resto: li rende esclusivi mentre si clicca."""
+        """Proxy e Backup escludono tutto il resto: scegliendo uno dei due, gli altri si
+        deselezionano (non solo si disabilitano) così la scelta resta sempre valida."""
+        if getattr(self, "_agg_comp", False):
+            return
+        self._agg_comp = True
         attivi = self.componenti_attivi()
         solo = next((k for k in ("backup", "proxy") if k in attivi), None)
         for k, c in self.componenti_scelte.items():
+            if solo is not None and k != solo:
+                c.set_active(False)
             c.set_sensitive(solo is None or k == solo)
+        self._agg_comp = False
 
     def disco(self, b):
         b.add(etichetta("Il disco scelto verrà cancellato. Il sistema resta in chiaro e si avvia da solo; i dati delle famiglie vanno in una parte cifrata. Prima c'è un'ultima conferma.", "avviso"))
@@ -452,6 +473,7 @@ class Installatore(Gtk.Window):
         self.r["esposizione"] = self.esposto()
         self.r["apertura"] = self.aperto()
         self.r["componenti"] = " ".join(self.componenti_attivi())
+        self.r["tastiera"] = self.tastiera.get_active_id() or "it"
         self.r["demo"] = "sì" if self.demo.get_active() else ""
         self.r["rp_sites"] = json.dumps(self.proxy_siti_lista())
         self.r["tls_metodo"] = self.tls_metodo()
@@ -510,8 +532,10 @@ class Installatore(Gtk.Window):
             return
         self.codice = ultimo["codice"]
         self.etichetta_codice.set_text(self.codice)
-        self.pannello.set_text(f"Pannello di gestione, dopo il primo avvio: https://{self.r['ip'].split('/')[0]}:9443 , utente admin "
-                               "con la password di root scelta qui. Al primo accesso la cambi e colleghi l'app di autenticazione.")
+        # Dove accedere e con quali credenziali: prima che le password vengano cancellate (sotto).
+        self.pannello.set_text("Dove accedere, dopo il primo avvio:\n" + "\n".join(checks.accessi(self.r))
+                               + "\nUna copia è in /root/EDUWISP-CREDENZIALI.txt. Al primo accesso al pannello "
+                               "colleghi l'app di autenticazione.")
         s = ultimo.get("sblocco", "")
         if s.startswith("non riuscito"):
             comando = "tpm" if self.r["apertura"] == "tpm" else self.r["tang"]

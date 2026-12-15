@@ -205,7 +205,7 @@ def configura(r, p, cart):
            genera_interfaces(r["scheda"], r["ip"], r["gateway"],
                              scheda_wan=r.get("scheda_wan"), ip_wan=r.get("ip_wan")))
     scrivi("/etc/resolv.conf", "".join(f"nameserver {d}\n" for d in r["dns"].split()))
-    scrivi("/etc/default/keyboard", 'XKBMODEL="pc105"\nXKBLAYOUT="it"\n')
+    scrivi("/etc/default/keyboard", f'XKBMODEL="pc105"\nXKBLAYOUT="{r.get("tastiera", "it")}"\n')
     scrivi("/etc/machine-id", "")
     scrivi("/etc/initramfs-tools/conf.d/resume", "RESUME=none\n")
 
@@ -300,7 +300,8 @@ def servizi(r, codice, sblocco, serv):
            "Copiale FUORI dal server e conservale al sicuro; poi puoi cancellare il file:\n"
            "  shred -u /root/EDUWISP-CREDENZIALI.txt\n\n"
            f"[Dati cifrati] codice di recupero (se l'apertura automatica non funziona):\n  {codice}\n\n"
-           "[Root] la password è quella scelta durante l'installazione.\n", 0o600)
+           "[Root] la password è quella scelta durante l'installazione.\n\n"
+           "[Dove accedere]\n" + "\n".join(checks.accessi(r)) + "\n", 0o600)
     os.symlink("/var/lib/eduwisp-install/EDUWISP-CREDENZIALI.txt", T + "/root/EDUWISP-CREDENZIALI.txt")
 
 

@@ -125,3 +125,22 @@ def test_genera_interfaces():
     lan = due.split("auto ens19")[0]
     assert "10.27.22.30/24" in lan and "gateway" not in lan          # LAN senza gateway di default
     assert "iface ens19 inet static" in due and "address 194.28.98.62/29" in due and "gateway 194.28.98.57" in due
+
+
+def test_accessi_solo_proxy():
+    righe = R.accessi({"componenti": "proxy", "ip": "10.27.22.30/24"})
+    testo = "\n".join(righe)
+    assert "9443" in testo          # pannello di gestione
+    assert "Scuola" not in testo    # niente URL app sul proxy
+    assert "Famiglia" not in testo
+
+
+def test_accessi_scuola_e_famiglia():
+    r = {"componenti": "school family", "ip": "10.27.22.27/24",
+         "sito_scuola": "demo-school.eduwisp.org", "sito_famiglia": "demo-family.eduwisp.org",
+         "utente": "preside", "password": "Segreta123!"}
+    testo = "\n".join(R.accessi(r))
+    assert "https://demo-school.eduwisp.org" in testo
+    assert "https://demo-family.eduwisp.org" in testo
+    assert "preside" in testo and "Segreta123!" in testo   # utente e password a video
+    assert "9443" in testo
