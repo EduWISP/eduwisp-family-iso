@@ -1,5 +1,9 @@
 # Changelog — eduwisp-iso
 
+## v1.1.2 — 2026-12-16
+
+- Installer: **nessun vincolo di sottorete sul gateway**. Il passo Rete imponeva che il gateway del proxy fosse nella rete pubblica (WAN); ma in molte topologie il gateway di default sta altrove — tipicamente è l'host/router della LAN a instradare anche il blocco pubblico /29 (es. host Proxmox). Ora il gateway è accettato come qualsiasi indirizzo IP valido e in `/etc/network/interfaces` viene dichiarato sull'interfaccia dalla cui sottorete è raggiungibile (LAN se locale, WAN se è l'ISP). Emerso dal reset del proxy. / *Installer: no subnet constraint on the gateway. The Network step required the proxy gateway to be on the public (WAN) network; now any valid IP is accepted and the default route is declared on the interface whose subnet can reach it.*
+
 ## v1.1.1 — 2026-12-16
 
 - CrowdSec: al primo avvio il riavvio del bouncer **non blocca più l'installazione**. Sui server applicativi con esposizione **non dietro proxy** (bouncer locale), il flush delle regole nftables scattava prima dell'installazione di CrowdSec e il riavvio di un servizio ancora assente faceva fallire tutto il first-boot (niente nginx né pannello). Reso non fatale nel ruolo `ansible-eduwisp` (`handlers/main.yml`). Emerso dal reset della demo da ISO v1.1.0. / *CrowdSec: at first boot the bouncer restart no longer aborts the install. On app servers not behind a proxy (local bouncer), the nftables flush fired before CrowdSec was installed and restarting a missing service failed the whole first-boot; made non-fatal.*

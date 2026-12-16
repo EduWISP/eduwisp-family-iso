@@ -61,13 +61,12 @@ def rete(r):
             return "Indirizzo IP pubblico (WAN): questo è l'indirizzo della rete, non di un server."
         if w.network.overlaps(i.network):
             return "Le reti locale (LAN) e pubblica (WAN) non possono sovrapporsi."
-        rete_gw, ip_proprio = w.network, w.ip
-    else:
-        rete_gw, ip_proprio = i.network, i.ip
+    # Gateway: nessun vincolo sulla sottorete. Topologie diverse (per esempio un host che
+    # instrada anche il blocco pubblico) usano un gateway fuori dalle reti della macchina;
+    # chiediamo solo che sia un indirizzo valido e diverso dai propri.
     g = _ip(r["gateway"])
-    if g is None or g not in rete_gw or g == ip_proprio:
-        return ("Gateway pubblico: deve essere un altro indirizzo della rete pubblica (WAN)."
-                if proxy else "Gateway: deve essere un altro indirizzo della stessa rete.")
+    if g is None or g in (i.ip,) or (proxy and g == w.ip):
+        return "Gateway: scrivi un indirizzo IP valido, per esempio 192.168.1.1."
     dns = r["dns"].split()
     if not dns or any(_ip(d) is None for d in dns):
         return "DNS: scrivi uno o più indirizzi IP, separati da spazi."
