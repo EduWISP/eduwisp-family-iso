@@ -1,5 +1,9 @@
 # Changelog — eduwisp-iso
 
+## v1.1.3 — 2026-12-17
+
+- Ruolo proxy aggiornato: al primo avvio il riavvio del **bouncer CrowdSec di bordo non blocca più l'installazione** (analogo al fix v1.1.1, ma nel ruolo `ansible-eduwisp-proxy`). Senza questo, il first-boot del proxy falliva finché il bouncer non era collegato a una LAPI; emerso installando il proxy da ISO v1.1.2. / *Proxy role updated: at first boot the edge CrowdSec bouncer restart no longer aborts the install (same as v1.1.1, in the proxy role).*
+
 ## v1.1.2 — 2026-12-16
 
 - Installer: **nessun vincolo di sottorete sul gateway**. Il passo Rete imponeva che il gateway del proxy fosse nella rete pubblica (WAN); ma in molte topologie il gateway di default sta altrove — tipicamente è l'host/router della LAN a instradare anche il blocco pubblico /29 (es. host Proxmox). Ora il gateway è accettato come qualsiasi indirizzo IP valido e in `/etc/network/interfaces` viene dichiarato sull'interfaccia dalla cui sottorete è raggiungibile (LAN se locale, WAN se è l'ISP). Emerso dal reset del proxy. / *Installer: no subnet constraint on the gateway. The Network step required the proxy gateway to be on the public (WAN) network; now any valid IP is accepted and the default route is declared on the interface whose subnet can reach it.*
