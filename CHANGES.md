@@ -1,5 +1,9 @@
 # Changelog — eduwisp-iso
 
+## v1.1.1 — 2026-12-16
+
+- CrowdSec: al primo avvio il riavvio del bouncer **non blocca più l'installazione**. Sui server applicativi con esposizione **non dietro proxy** (bouncer locale), il flush delle regole nftables scattava prima dell'installazione di CrowdSec e il riavvio di un servizio ancora assente faceva fallire tutto il first-boot (niente nginx né pannello). Reso non fatale nel ruolo `ansible-eduwisp` (`handlers/main.yml`). Emerso dal reset della demo da ISO v1.1.0. / *CrowdSec: at first boot the bouncer restart no longer aborts the install. On app servers not behind a proxy (local bouncer), the nftables flush fired before CrowdSec was installed and restarting a missing service failed the whole first-boot; made non-fatal.*
+
 ## v1.1.0 — 2026-12-16
 
 - Installer: scegliendo **Proxy** o **Backup**, Scuola e Famiglia ora si **deselezionano** (prima restavano attive ma disabilitate, lasciando la scelta non valida e bloccando il passo Componenti). / *Installer: choosing Proxy or Backup now deselects School and Family (before they stayed active but disabled, blocking the step).*
