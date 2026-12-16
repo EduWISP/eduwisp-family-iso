@@ -118,12 +118,23 @@ def schede_di_rete():
 
 def genera_interfaces(scheda, ip, gateway, scheda_wan=None, ip_wan=None):
     """Contenuto di /etc/network/interfaces. Con una sola scheda: indirizzo e gateway di default.
-    Con due (proxy): la LAN porta solo l'indirizzo locale, la WAN porta l'indirizzo pubblico e il
-    gateway di default, così il traffico pubblico resta simmetrico."""
+    Con due (proxy): LAN e WAN (indirizzo pubblico). Il gateway di default si dichiara
+    sull'interfaccia dalla cui sottorete è raggiungibile — di norma la LAN (quando è l'host/router
+    locale a instradare anche il blocco pubblico), oppure la WAN (quando il gateway è l'ISP)."""
     out = "auto lo\niface lo inet loopback\n\n"
     if scheda_wan and ip_wan:
-        out += f"auto {scheda}\niface {scheda} inet static\n    address {ip}\n\n"
-        out += f"auto {scheda_wan}\niface {scheda_wan} inet static\n    address {ip_wan}\n    gateway {gateway}\n"
+        gw_su_wan = False
+        try:
+            gw_su_wan = ipaddress.ip_address(gateway) in ipaddress.IPv4Interface(ip_wan).network
+        except ValueError:
+            pass
+        lan = f"auto {scheda}\niface {scheda} inet static\n    address {ip}\n"
+        wan = f"auto {scheda_wan}\niface {scheda_wan} inet static\n    address {ip_wan}\n"
+        if gw_su_wan:
+            wan += f"    gateway {gateway}\n"
+        else:
+            lan += f"    gateway {gateway}\n"
+        out += lan + "\n" + wan
     else:
         out += f"auto {scheda}\niface {scheda} inet static\n    address {ip}\n    gateway {gateway}\n"
     return out

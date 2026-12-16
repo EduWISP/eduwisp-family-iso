@@ -215,8 +215,9 @@ class Installatore(Gtk.Window):
         self.campo(b, "gateway", "Gateway", aiuto="Per esempio 192.168.1.1")
         self.campo(b, "dns", "Server DNS", "9.9.9.9 1.1.1.1")
         self.box_rete_wan = self._box(b)
-        self.box_rete_wan.add(etichetta("Solo proxy: qui sopra l'indirizzo della rete locale (LAN) e, come Gateway, "
-                                        "quello pubblico (di default). Qui sotto l'indirizzo pubblico (WAN).", "spiega"))
+        self.box_rete_wan.add(etichetta("Solo proxy: qui sopra l'indirizzo della rete locale (LAN) e il Gateway "
+                                        "di default (di solito il router o l'host della LAN). Qui sotto l'indirizzo "
+                                        "pubblico (WAN).", "spiega"))
         self.campo(self.box_rete_wan, "ip_wan", "Indirizzo IP pubblico (WAN) con la maschera",
                    aiuto="Per esempio 203.0.113.10/29")
 

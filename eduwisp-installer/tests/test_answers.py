@@ -50,7 +50,7 @@ def test_componenti_e_per_componente():
 
 @pytest.mark.parametrize("controllo,campo,valore", [
     (R.rete, "ip", "192.168.1.29"), (R.rete, "ip", "192.168.1.0/24"), (R.rete, "ip", "x"),
-    (R.rete, "gateway", "10.0.0.1"), (R.rete, "gateway", "192.168.1.29"), (R.rete, "dns", ""),
+    (R.rete, "gateway", "x"), (R.rete, "gateway", "192.168.1.29"), (R.rete, "dns", ""),
     (R.sito, "sito", "famiglia"), (R.sito, "sito", "Fam.example.org"), (R.sito, "sito", "a.org;reboot"),
     (R.sito, "proxy", ""), (R.sito, "proxy", "192.168.1.29"),
     (R.accesso, "amministrazione", "0.0.0.0/0"), (R.accesso, "porta", "443"), (R.accesso, "porta", "70000"),
@@ -112,7 +112,8 @@ def test_rete_proxy_due_schede():
     assert R.rete(base) == ""                              # WAN valida, gateway nella WAN
     assert R.rete({**base, "ip_wan": "194.28.98.62"})      # WAN senza maschera
     assert R.rete({**base, "ip_wan": ""})                  # WAN mancante
-    assert R.rete({**base, "gateway": "10.27.22.1"})       # gateway nella LAN, non nella WAN
+    assert R.rete({**base, "gateway": "10.27.22.1"}) == ""  # gateway nella LAN: accettato, nessun vincolo di sottorete
+    assert R.rete({**base, "gateway": "non-ip"})           # gateway non valido
     assert R.rete({**base, "ip_wan": "10.27.22.40/24"})    # WAN sovrapposta alla LAN
     assert R.rete(dict(BUONE, ip_wan="qualcosa")) == ""    # senza proxy, ip_wan è ignorato
 
@@ -123,8 +124,14 @@ def test_genera_interfaces():
     due = E.genera_interfaces("ens18", "10.27.22.30/24", "194.28.98.57",
                               scheda_wan="ens19", ip_wan="194.28.98.62/29")
     lan = due.split("auto ens19")[0]
-    assert "10.27.22.30/24" in lan and "gateway" not in lan          # LAN senza gateway di default
+    assert "10.27.22.30/24" in lan and "gateway" not in lan          # gateway nella WAN: sta sulla WAN
     assert "iface ens19 inet static" in due and "address 194.28.98.62/29" in due and "gateway 194.28.98.57" in due
+    # gateway sulla LAN (host/router locale che instrada anche il blocco pubblico): sta sulla LAN
+    due2 = E.genera_interfaces("ens18", "10.27.22.30/24", "10.27.22.5",
+                               scheda_wan="ens19", ip_wan="194.28.98.62/29")
+    lan2, wan2 = due2.split("auto ens19")
+    assert "gateway 10.27.22.5" in lan2                              # default sulla LAN
+    assert "address 194.28.98.62/29" in wan2 and "gateway" not in wan2  # WAN senza gateway
 
 
 def test_accessi_solo_proxy():
